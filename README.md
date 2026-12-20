@@ -1,10 +1,12 @@
 # Job Hunt
 
-Fill in your details once, pick the kind of job you want, and apply to every match with one click. Newest jobs first.
+I made this so I don't have to fill the same job form again and again.
 
-It runs on your own computer. Your resume and details stay in the `data` folder, which is never pushed.
+You add your details and resume once, pick the kind of job you want, and it applies to the newest remote jobs for you, from any country.
 
-## Run it
+It runs on your own laptop. Your resume and details stay in the `data` folder, which never gets pushed to GitHub.
+
+## How to run it
 
 You need Node 24 or newer and Google Chrome.
 
@@ -14,32 +16,27 @@ npm run build
 npm start
 ```
 
-Open http://localhost:4800, go to **Profile**, add your details and resume, then press **Apply** on the **Jobs** page.
+Then open http://localhost:4800
 
-Keep it running to collect new jobs. Each company page is read about every 30 minutes.
+1. Go to **Profile**, fill in your details and upload your resume.
+2. Go to **Jobs** and pick the job types you want.
+3. Pick how new the jobs should be, like the last 24 hours.
+4. Click **Apply**.
 
-You can also load a profile from a file. Copy `profile.example.json` to `data/my-profile.json`, change it, then run:
+You get 10 seconds to undo before anything is sent.
 
-```bash
-npm run load-profile -- data/my-profile.json
-```
+## Where the jobs come from
 
-## How it applies
+- **Company job pages** on Greenhouse, Lever, Ashby and Workable. These get filled and sent for you.
+- **Job sites** like We Work Remotely, Remote OK, Remotive, Himalayas and Jobicy. Here "Open and fill" opens the job and fills in your details, and you send it yourself.
+- **LinkedIn and Indeed** don't allow bots, so you only get a search link for them. Add a free JSearch key in Settings and their jobs show up in the list too.
 
-| Job is on | What happens |
-|---|---|
-| A company page on Greenhouse, Lever, Ashby or Workable | Filled and sent for you |
-| Any other job site | **Open and fill** opens it in a window with a "Fill my details" button. You check it and send it |
-| LinkedIn or Indeed | You apply on the site. Their rules ban bots and they restrict accounts that use them |
+## Good to know
 
-- A question your profile can't answer is never guessed. It goes to **Questions**, and one answer works for every job that asks the same thing.
-- A job is only marked Applied after the site confirms it.
+- If a form asks something your profile can't answer, the job waits on the **Questions** page. Answer it once and every job with the same question uses it.
+- A job only counts as applied when the site says it got it.
 - Captchas are left for you.
-- By default it sends up to 600 applications a day and 2 per company every 90 days. Change this in **Settings**.
-
-## LinkedIn and Indeed listings
-
-Add a free [JSearch](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch) key in **Settings** to see their jobs in the list.
+- By default it sends up to 600 a day and 2 per company every 90 days. You can change this in Settings.
 
 ## Tests
 
@@ -47,12 +44,4 @@ Add a free [JSearch](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch) key
 npm test
 ```
 
-The tests fill copies of real application forms on a local server. They never contact a company.
-
-## Folders
-
-- `src/app`: pages and API routes
-- `src/lib/sources`: reading job sites
-- `src/lib/apply`: answering questions, filling forms, the queue worker
-- `src/data/companies.json`: company hiring pages to read
-- `docs/PLAN.md`: the project plan
+The tests use copies of real forms on your own computer, so nothing goes to a real company.
