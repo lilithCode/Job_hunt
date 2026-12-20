@@ -72,7 +72,7 @@ export default function ProfilePage() {
           <Pick label="Would you relocate for a job?" value={p.relocate} set={(v) => set('relocate', v as Profile['relocate'])} options={['yes', 'no']} names={{ yes: 'Yes', no: 'No' }} />
         </Grid>
         <Tags label="Countries where you can work without a visa" hint='Forms that ask about any other country get "no", and "yes, I need sponsorship".' value={p.workCountries} set={(v) => set('workCountries', v)} options={data.countries} />
-        <Tags label="Job locations that are open to you" hint="Remote and worldwide jobs always show. Add regions that include you, like Asia or APAC." value={p.openRegions} set={(v) => set('openRegions', v)} />
+        <Tags label="Job locations that are open to you" hint="Used when the Jobs page hides jobs listed for other countries. Add regions that include you, like Asia or APAC." value={p.openRegions} set={(v) => set('openRegions', v)} />
       </Part>
 
       <Part title="Pay and start date" about="Leave any of these blank and you'll be asked when a form needs it.">

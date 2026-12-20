@@ -38,7 +38,7 @@ export const DEFAULT_SETTINGS: Settings = {
     within: 1440,
     levels: ['intern', 'junior', 'mid'],
     maxYears: 2,
-    remoteOnly: false,
-    includeClosedRegions: false,
+    remoteOnly: true,
+    includeClosedRegions: true,
   },
 }

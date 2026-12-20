@@ -71,10 +71,10 @@ const himalayas: Feed = {
   fetch: async (s) => {
     const base = 'https://himalayas.app/jobs/api'
     const words = [...ROLES.filter((r) => s.search.roles.includes(r.id)).map((r) => r.query), ...s.search.keywords]
-    // only jobs this person's country can apply to, two pages for each job type
+    // jobs open to this person's country, plus every remote job when other countries are shown. Two pages each
     const country = getProfile().country
-    const where = country ? `&country=${encodeURIComponent(country)}` : '&worldwide=true'
-    const urls = [`${base}?limit=20`, ...words.flatMap((q) => [1, 2].map((n) => `${base}/search?sort=recent&q=${encodeURIComponent(q)}${where}&page=${n}`))]
+    const wheres = [country ? `&country=${encodeURIComponent(country)}` : '&worldwide=true', ...(s.search.includeClosedRegions ? [''] : [])]
+    const urls = [`${base}?limit=20`, ...words.flatMap((q) => wheres.flatMap((w) => [1, 2].map((n) => `${base}/search?sort=recent&q=${encodeURIComponent(q)}${w}&page=${n}`)))]
     const rows: Any[] = []
     for (const u of urls) {
       rows.push(...((await getJson<{ jobs?: Any[] }>(u)).jobs || []))

@@ -68,7 +68,7 @@ export default function Jobs() {
           jobs for{' '}
           <Blank on={open === 'level'} press={() => setOpen(open === 'level' ? '' : 'level')}>{entry ? 'someone starting out' : 'any level'}{s.maxYears !== null && `, up to ${plural(s.maxYears, 'year')}`}</Blank>{' '}
           that{' '}
-          <Blank on={open === 'place'} press={() => setOpen(open === 'place' ? '' : 'place')}>{s.includeClosedRegions ? 'are in any country' : `accept people in ${country || 'my country'}`}{s.remoteOnly && ' and are remote'}</Blank>
+          <Blank on={open === 'place'} press={() => setOpen(open === 'place' ? '' : 'place')}>{s.includeClosedRegions ? `are ${s.remoteOnly ? 'remote, ' : ''}anywhere in the world` : `accept people in ${country || 'my country'}${s.remoteOnly ? ' and are remote' : ''}`}</Blank>
         </h1>
 
         {open && (
@@ -87,7 +87,7 @@ export default function Jobs() {
             {open === 'place' && (
               <div className="grid gap-4">
                 <label className="flex items-start gap-3"><input type="checkbox" className="mt-0.5" checked={s.includeClosedRegions} onChange={(e) => change({ includeClosedRegions: e.target.checked })} />
-                  <span>Show jobs limited to other countries<span className="block text-sm text-soft">You'll see many more jobs, but most of these companies only hire people who already live there.</span></span></label>
+                  <span>Show jobs listed for other countries<span className="block text-sm text-soft">Like remote jobs in the US or Germany. Some of these companies only hire people who live there.</span></span></label>
                 <label className="flex items-center gap-3"><input type="checkbox" checked={s.remoteOnly} onChange={(e) => change({ remoteOnly: e.target.checked })} />Only remote jobs</label>
                 {!country && <p className="text-wait">Add your country in your <Link href="/profile" className="underline">profile</Link> so this works properly.</p>}
               </div>
@@ -181,7 +181,7 @@ function List({ data, off, setOff, auto, status, say, load }: { data: Results; o
   })
   const words = [...data.roles.filter((r) => s.roles.includes(r.id)).map((r) => r.query), ...s.keywords]
   const q = words.map((w) => `"${w}"`).join(' OR ')
-  const linkedin = `https://www.linkedin.com/jobs/search/?${new URLSearchParams({ keywords: q, sortBy: 'DD', ...(s.within ? { f_TPR: `r${s.within * 60}` } : {}), f_WT: '2', ...(s.levels.includes('senior') ? {} : { f_E: '1,2' }) })}`
+  const linkedin = `https://www.linkedin.com/jobs/search/?${new URLSearchParams({ keywords: q, sortBy: 'DD', ...(s.within ? { f_TPR: `r${s.within * 60}` } : {}), f_WT: '2', ...(s.includeClosedRegions ? { location: 'Worldwide', geoId: '92000000' } : {}), ...(s.levels.includes('senior') ? {} : { f_E: '1,2' }) })}`
   const indeed = `https://www.indeed.com/jobs?${new URLSearchParams({ q: words[0] || '', l: 'Remote', sort: 'date', ...(s.within ? { fromage: String(Math.max(1, Math.ceil(s.within / 1440))) } : {}) })}`
   const all = auto.every((j) => !off.has(j.id))
   return (
