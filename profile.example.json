@@ -1,0 +1,14 @@
+{
+  "profile": {
+    "firstName": "Sara", "lastName": "Khan", "email": "sara@example.com", "phoneCode": "+92", "phone": "03001234567",
+    "city": "Lahore", "state": "Punjab", "country": "Pakistan", "headline": "Frontend developer",
+    "summary": "I build fast, clean web apps with React.",
+    "linkedin": "https://www.linkedin.com/in/example", "github": "https://github.com/example", "portfolio": "https://example.com",
+    "workCountries": ["Pakistan"], "openRegions": ["Pakistan", "Asia", "APAC"],
+    "skills": ["React", "Next.js"], "languages": [{ "name": "English", "level": "Fluent" }],
+    "experience": [{ "title": "Developer", "company": "Example Ltd", "start": "Jan 2025", "end": "Present", "description": "Built the company site." }],
+    "education": [{ "school": "Example University", "degree": "Bachelor of Science", "field": "Computer Science", "start": "2022", "end": "2026" }]
+  },
+  "search": { "roles": ["frontend", "fullstack"], "within": 1440 },
+  "documents": [{ "kind": "resume", "title": "Resume", "file": "./resume.pdf" }]
+}

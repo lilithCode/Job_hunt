@@ -1,0 +1,156 @@
+export type Ats = 'greenhouse' | 'lever' | 'ashby' | 'workable'
+
+export type Profile = {
+  firstName: string
+  lastName: string
+  preferredName: string
+  email: string
+  phoneCode: string
+  phone: string
+  street: string
+  city: string
+  state: string
+  country: string
+  postalCode: string
+  headline: string
+  summary: string
+  linkedin: string
+  github: string
+  portfolio: string
+  yearsExperience: string
+  salary: string
+  noticePeriod: string
+  startDate: string
+  relocate: '' | 'yes' | 'no'
+  // countries where the person can work without a visa
+  workCountries: string[]
+  // places in a job's location that count as open to them
+  openRegions: string[]
+  gender: string
+  race: string
+  veteran: string
+  disability: string
+  skills: string[]
+  languages: { name: string; level: string }[]
+  experience: { title: string; company: string; start: string; end: string; description: string }[]
+  projects: { name: string; url: string; description: string }[]
+  education: { school: string; degree: string; field: string; start: string; end: string }[]
+  coverLetter: string
+}
+
+export type Doc = {
+  id: number
+  kind: 'resume' | 'certificate' | 'other'
+  title: string
+  issuer: string
+  issued: string
+  link: string
+  filename: string
+  mime: string
+  size: number
+  is_default: number
+  created_at: number
+}
+
+export type Level = 'intern' | 'junior' | 'mid' | 'senior'
+export type RegionFit = 'open' | 'unclear' | 'closed'
+
+export type Job = {
+  id: number
+  source: string
+  source_id: string
+  dupe_key: string
+  title: string
+  company: string
+  location: string
+  remote: number
+  url: string
+  apply_url: string
+  ats: Ats | ''
+  publisher: string
+  description: string
+  salary: string
+  posted_at: number
+  date_only: number
+  first_seen_at: number
+  roles: string
+  level: Level
+  min_years: number | null
+  closed: number
+}
+
+export type RawJob = {
+  source: string
+  sourceId: string
+  title: string
+  company: string
+  location: string
+  remote: boolean
+  url: string
+  applyUrl?: string
+  ats?: Ats | ''
+  publisher?: string
+  description?: string
+  salary?: string
+  postedAt: number
+  dateOnly?: boolean
+}
+
+export type Search = {
+  roles: string[]
+  keywords: string[]
+  // minutes, 0 means any time
+  within: number
+  levels: Level[]
+  maxYears: number | null
+  remoteOnly: boolean
+  includeClosedRegions: boolean
+}
+
+export type Settings = {
+  dailyLimit: number
+  perCompany: number
+  perCompanyDays: number
+  parallel: number
+  gapSeconds: number
+  acceptTerms: boolean
+  sendCoverLetter: boolean
+  paused: boolean
+  rapidApiKey: string
+  offSources: string[]
+  search: Search
+}
+
+export type FieldType =
+  | 'text' | 'email' | 'tel' | 'url' | 'number' | 'date' | 'textarea'
+  | 'select' | 'combo' | 'radio' | 'yesno' | 'checks' | 'checkbox' | 'file'
+
+export type Field = {
+  id: string
+  label: string
+  hint: string
+  type: FieldType
+  options: string[]
+  required: boolean
+  name: string
+}
+
+export type Missing = { key: string; label: string; hint: string; type: FieldType; options: string[] }
+
+export type AppStatus = 'queued' | 'running' | 'applied' | 'needs_answers' | 'needs_you' | 'failed' | 'skipped'
+
+export type Application = {
+  id: number
+  job_id: number
+  status: AppStatus
+  step: string
+  reason: string
+  missing: string
+  sent: string
+  shot: string
+  assist: number
+  attempts: number
+  created_at: number
+  updated_at: number
+  applied_at: number | null
+}

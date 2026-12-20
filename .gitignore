@@ -1,8 +1,7 @@
 node_modules
 .next
-data
+/data
 .env*
 *.log
 *.tsbuildinfo
 next-env.d.ts
-.claude
