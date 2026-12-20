@@ -108,29 +108,61 @@ async function readBoards() {
   }))
 }
 
-// a company seen on a job board often has its own hiring page, which is the one we can apply on
-async function findNewBoards() {
-  const seen = new Set(all<{ name: string }>('select lower(name) name from companies').map((c) => c.name))
-  const fresh = all<{ company: string }>(`select distinct company from jobs where ats = '' and roles != '' and company != '' order by first_seen_at desc limit 400`)
-    .map((r) => r.company).filter((c) => !seen.has(c.toLowerCase())).slice(0, 40)
-  for (const company of fresh) {
-    const slug = company.toLowerCase().replace(/\b(inc|llc|ltd|gmbh|corp)\b\.?/g, '').replace(/[^a-z0-9]/g, '')
-    let hit = false
-    for (const ats of slug.length > 2 ? (['greenhouse', 'ashby', 'lever'] as Ats[]) : []) {
-      if (get('select 1 from companies where ats = ? and slug = ? collate nocase', ats, slug)) { hit = true; continue }
+// reads one company page now, adding it to the list when it is new
+export async function readCompany(ats: Ats, slug: string, name = slug) {
+  addCompany(ats, slug, name, 'found')
+  await readBoard({ ats, slug, name, origin: 'found' }).catch(() => 0)
+}
+
+const LEGAL = /^(inc|llc|ltd|limited|gmbh|corp|corporation|co|sa|plc|bv|ag|pty|group|technologies|technology|labs?|io|hq)$/
+
+// names a company's hiring page might have, like softwaremind or software-mind for "Software Mind"
+export function slugsFor(company: string, hints: string[] = []) {
+  const words = company.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').split(/[^a-z0-9]+/).filter(Boolean)
+  const core = words.filter((w) => !LEGAL.test(w))
+  return [...new Set([...hints, words.join(''), words.join('-'), core.join(''), core.join('-')].map((s) => s.toLowerCase()).filter((s) => s.length > 2))].slice(0, 4)
+}
+
+// looks for a company's own hiring page under each likely name, and reads it when found
+export async function lookUpCompany(company: string, hints: string[] = [], systems: Ats[] = ['greenhouse', 'ashby', 'lever']) {
+  const off = getSettings().offSources, found: { ats: Ats; slug: string }[] = []
+  for (const slug of slugsFor(company, hints)) {
+    for (const ats of systems.filter((a) => !off.includes(a))) {
+      const known = get<{ slug: string; missing: number }>('select slug, missing from companies where ats = ? and slug = ? collate nocase', ats, slug)
+      if (known) { if (!known.missing) found.push({ ats, slug: known.slug }); continue }
       try {
         const { jobs } = await READERS[ats](slug, company)
-        if (!jobs.length) continue
-        addCompany(ats, slug, company, 'found')
-        saveJobs(jobs)
-        hit = true
-        break
-      } catch { /* no page under this name */ }
+        addCompany(ats, slug, company, 'found', jobs.length ? 0 : 1)
+        if (jobs.length) { saveJobs(jobs); found.push({ ats, slug }) }
+      } catch (e) {
+        // only a clear "not here" is remembered, anything else is tried again later
+        if (e instanceof HttpError && e.status === 404) addCompany(ats, slug, company, 'found', 1)
+      }
     }
-    // remember the miss so it isn't looked up again
-    if (!hit) addCompany('none', slug || company, company, 'found', 1)
   }
+  return found
 }
+
+const himalayasSlug = (url: string) => url.match(/himalayas\.app\/companies\/([\w-]+)\//)?.[1]
+
+// a company seen on a job board often has its own hiring page, which is the one we can apply on
+async function findNewBoards() {
+  const { roles } = getSettings().search
+  if (!roles.length) return
+  const rows = all<{ company: string; url: string }>(
+    `select company, max(url) url from jobs where ats = '' and closed = 0 and level != 'senior' and company != ''
+     and (${roles.map(() => `roles like '%,' || ? || ',%'`).join(' or ')})
+     and lower(company) not in (select lower(name) from companies) group by lower(company) order by max(posted_at) desc limit 30`, ...roles)
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    for (let r = rows.shift(); r; r = rows.shift()) {
+      const hint = himalayasSlug(r.url)
+      // the name is kept even on a miss, so it isn't looked up again
+      if (!(await lookUpCompany(r.company, hint ? [hint] : [])).length) addCompany('none', r.company.toLowerCase(), r.company, 'looked', 1)
+    }
+  }))
+}
+
+export { himalayasSlug }
 
 // Greenhouse lists have no job text, so read it for the jobs that match the current search
 async function readDetails() {
@@ -151,10 +183,25 @@ export function saveDetails(id: number, html: string) {
   run('update jobs set description = ?, min_years = ?, detailed = 1 where id = ?', text, minYears(text), id)
 }
 
-const state = globalThis as unknown as { jobHuntReading?: Promise<void> }
+const state = globalThis as unknown as { jobHuntReading?: Promise<void>; levelsChecked?: boolean }
+
+// once per start, so saved jobs follow the current level rules
+function checkLevels() {
+  if (state.levelsChecked) return
+  state.levelsChecked = true
+  transaction(() => {
+    for (const j of all<{ id: number; title: string; level: string }>('select id, title, level from jobs where closed = 0')) {
+      const level = levelOf(j.title)
+      if (level !== j.level) run('update jobs set level = ? where id = ?', level, j.id)
+    }
+  })
+}
 
 export function refresh(force = false): Promise<void> {
   return (state.jobHuntReading ??= (async () => {
+    checkLevels()
+    // misses from the older lookup, which tried only one name, are looked up again
+    run(`delete from companies where ats = 'none' and origin = 'found'`)
     const known = get<{ n: number }>(`select count(*) n from companies where origin = 'list'`)!.n
     if (known < companies.length) transaction(() => { for (const [ats, slug, name] of companies) addCompany(ats, slug, name, 'list') })
     // a manual refresh may read company pages again after 5 minutes instead of 30

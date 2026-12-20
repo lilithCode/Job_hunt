@@ -105,6 +105,8 @@ export type Search = {
   maxYears: number | null
   remoteOnly: boolean
   includeClosedRegions: boolean
+  // hide jobs the app can't send by itself
+  autoOnly: boolean
 }
 
 export type Settings = {

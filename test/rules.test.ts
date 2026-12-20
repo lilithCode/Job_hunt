@@ -8,7 +8,8 @@ import { htmlToText } from '../src/lib/text.ts'
 
 test('level from title', () => {
   for (const [t, want] of [['Software Engineering Intern', 'intern'], ['Junior React Developer', 'junior'], ['Graduate Software Engineer', 'junior'], ['Software Engineer', 'mid'],
-    ['Sr. Backend Engineer', 'senior'], ['Staff ML Engineer', 'senior'], ['Engineering Manager', 'senior'], ['Internal Tools Engineer', 'mid']]) assert.equal(levelOf(t), want, t)
+    ['Sr. Backend Engineer', 'senior'], ['Desenvolvedor(a) Full Stack S\u00eanior', 'senior'], ['Desenvolvedora Python J\u00fanior', 'junior'],
+    ['Estagi\u00e1rio de Desenvolvimento', 'intern'], ['Gerente de Projetos', 'senior'], ['Werkstudent Softwareentwicklung', 'intern'], ['Staff ML Engineer', 'senior'], ['Engineering Manager', 'senior'], ['Internal Tools Engineer', 'mid']]) assert.equal(levelOf(t), want, t)
 })
 
 test('years of experience', () => {

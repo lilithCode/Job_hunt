@@ -2,9 +2,9 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import type { Application } from '@/lib/types'
-import { call, plural, since, useApi } from '../api'
+import { call, openJob, plural, shortPlace, since, useApi } from '../api'
 
-type Row = Application & { title: string; company: string; location: string; url: string; apply_url: string; ats: string; publisher: string; posted_at: number }
+type Row = Application & { title: string; company: string; location: string; url: string; apply_url: string; ats: string; publisher: string; posted_at: number; outside: boolean }
 type Data = { paused: boolean; today: number; dailyLimit: number; list: Row[] }
 
 const TABS: [string, string, string[]][] = [
@@ -71,8 +71,7 @@ function Item({ r, act, say, load }: { r: Row; act: (a: string, ids?: number[]) 
   const again = r.step === 'unconfirmed'
   async function window_() {
     try {
-      const { link } = await call<{ link: string | null }>('apply', 'POST', { open: r.job_id })
-      if (link) window.open(link, '_blank', 'noreferrer')
+      await openJob(r.job_id, r.outside)
       load()
     } catch (e) { say((e as Error).message) }
   }
@@ -81,7 +80,7 @@ function Item({ r, act, say, load }: { r: Row; act: (a: string, ids?: number[]) 
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 basis-64 grow">
           <a href={r.url} target="_blank" rel="noreferrer" className="font-semibold underline-offset-4 [overflow-wrap:anywhere] hover:underline">{r.title}</a>
-          <p className="text-soft [overflow-wrap:anywhere]"><span className="text-ink">{r.company}</span>{r.location && `, ${r.location}`}</p>
+          <p className="text-soft [overflow-wrap:anywhere]"><span className="text-ink">{r.company}</span>{r.location && `, ${shortPlace(r.location)}`}</p>
           {r.reason && <p className="mt-1 max-w-prose text-wait">{r.reason}</p>}
           {r.status === 'needs_answers' && <p className="mt-1 max-w-prose text-wait">{plural(asks.length, 'question')} to answer: {asks.slice(0, 2).map((a) => a.label.slice(0, 90)).join('; ')}{asks.length > 2 && ` and ${asks.length - 2} more`}</p>}
         </div>
@@ -89,9 +88,9 @@ function Item({ r, act, say, load }: { r: Row; act: (a: string, ids?: number[]) 
       </div>
       <div className="-ml-2 flex flex-wrap items-center">
         {r.status === 'needs_answers' && <Link href="/questions" className="btn-text flex items-center">Answer</Link>}
-        {['needs_you', 'needs_answers', 'failed'].includes(r.status) && <button className="btn-text" onClick={window_}>Open and fill</button>}
+        {['needs_you', 'needs_answers', 'failed'].includes(r.status) && <button className="btn-text" onClick={window_}>{r.outside ? 'Open' : 'Open and fill'}</button>}
         {['needs_you', 'failed'].includes(r.status) && <button className="btn-text" onClick={() => act('applied', [r.id])}>Mark as applied</button>}
-        {['failed', 'needs_you'].includes(r.status) && r.ats && !again && <button className="btn-text" onClick={() => act('retry', [r.id])}>Try again</button>}
+        {['failed', 'needs_you'].includes(r.status) && !again && <button className="btn-text" onClick={() => act('retry', [r.id])}>Try again</button>}
         {sent.length > 0 && <button className="btn-text" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'See'} what was filled in</button>}
         {r.shot && <a className="btn-text flex items-center" href={`/api/shots/${r.id}`} target="_blank" rel="noreferrer">See the page</a>}
         {r.status !== 'running' && r.status !== 'applied' && <button className="btn-text" onClick={() => act('remove', [r.id])}>Remove</button>}

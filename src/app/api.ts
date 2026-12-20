@@ -43,3 +43,25 @@ export function ago(t: number, dateOnly = false) {
 export const since = (t: number) => (ago(t) === 'Now' ? 'just now' : `${ago(t)} ago`)
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
+
+// Opens one job for the person. A tab has to open right on the click, or the browser may block it
+export async function openJob(id: number, outside: boolean) {
+  const tab = outside ? window.open('', '_blank') : null
+  if (tab) tab.opener = null
+  try {
+    const { link } = await call<{ link: string | null }>('apply', 'POST', { open: id })
+    if (link && tab) tab.location.href = link
+    else if (link) window.open(link, '_blank', 'noreferrer')
+    else tab?.close()
+    return link
+  } catch (e) {
+    tab?.close()
+    throw e
+  }
+}
+
+// "Afghanistan, Albania, Algeria and 120 more" instead of every country a job is open to
+export function shortPlace(place: string, keep = 4) {
+  const parts = place.split(/,\s*/)
+  return parts.length > keep + 2 ? `${parts.slice(0, keep).join(', ')} and ${parts.length - keep} more` : place
+}

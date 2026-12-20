@@ -40,5 +40,6 @@ export const DEFAULT_SETTINGS: Settings = {
     maxYears: 2,
     remoteOnly: true,
     includeClosedRegions: true,
+    autoOnly: false,
   },
 }

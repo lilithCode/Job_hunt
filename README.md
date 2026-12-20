@@ -28,7 +28,8 @@ You get 10 seconds to undo before anything is sent.
 ## Where the jobs come from
 
 - **Company job pages** on Greenhouse, Lever, Ashby and Workable. These get filled and sent for you.
-- **Job sites** like We Work Remotely, Remote OK, Remotive, Himalayas and Jobicy. Here "Open and fill" opens the job and fills in your details, and you send it yourself.
+- **Job sites** like We Work Remotely, Remote OK, Remotive, Himalayas and Jobicy. The app looks for the same job on the company's own page and applies there. If it can't find it, the job waits for you in **Applications**.
+- Himalayas and Jobicy block automatic tools, so their jobs open in your normal browser.
 - **LinkedIn and Indeed** don't allow bots, so you only get a search link for them. Add a free JSearch key in Settings and their jobs show up in the list too.
 
 ## Good to know
@@ -36,6 +37,7 @@ You get 10 seconds to undo before anything is sent.
 - If a form asks something your profile can't answer, the job waits on the **Questions** page. Answer it once and every job with the same question uses it.
 - A job only counts as applied when the site says it got it.
 - Captchas are left for you.
+- Tick **Only show jobs the app can send by itself** if you want one click to cover the whole list.
 - By default it sends up to 600 a day and 2 per company every 90 days. You can change this in Settings.
 
 ## Tests

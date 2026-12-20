@@ -15,10 +15,13 @@ process.env.JOB_HUNT_DATA = dir
 process.env.JOB_HUNT_HIDE_WINDOW = '1'
 const { browserPath, closeHidden, hiddenBrowser, openWindow } = await import('../src/lib/apply/browser.ts')
 const { fillForm, findForm, submitForm } = await import('../src/lib/apply/form.ts')
-const { applyOnce, assist } = await import('../src/lib/apply/worker.ts')
+const { applyOnce, assist, viaCompany } = await import('../src/lib/apply/worker.ts')
+const { sameTitle } = await import('../src/lib/apply/find.ts')
+const { READERS } = await import('../src/lib/sources/boards.ts')
+const { HttpError } = await import('../src/lib/sources/http.ts')
 const { all, get, run, saveProfile } = await import('../src/lib/db.ts')
 const { enqueue, openQuestions, saveAnswers } = await import('../src/lib/queue.ts')
-const { saveJobs } = await import('../src/lib/sources/index.ts')
+const { saveJobs, slugsFor } = await import('../src/lib/sources/index.ts')
 type Application = import('../src/lib/types.ts').Application
 type Job = import('../src/lib/types.ts').Job
 
@@ -167,4 +170,60 @@ test('the window where the person finishes a job', async () => {
   for (let i = 0; i < 40 && app().status !== 'applied'; i++) await page.waitForTimeout(250)
   assert.equal(app().status, 'applied')
   assert.equal(got.greenhouse.question_3, 'Yes')
+})
+
+test('names a company page might have, and titles that are the same job', () => {
+  assert.deepEqual(slugsFor('Software Mind'), ['softwaremind', 'software-mind'])
+  assert.deepEqual(slugsFor('Acme Technologies Inc.', ['acme-tech']), ['acme-tech', 'acmetechnologiesinc', 'acme-technologies-inc', 'acme'])
+  assert.deepEqual(slugsFor('X'), [])
+  for (const [a, b, same] of [
+    ['GRE | Senior Full Stack Engineer (.NET C#, Vue.js, AWS)', 'Senior Full Stack Engineer (.NET C#, Vue.js, AWS)', true],
+    ['Full Stack Developer \u2013 Agentic AI & Automation', 'Full Stack Developer - Agentic AI & Automation', true],
+    ['Backend Engineer', 'Senior Backend Engineer', false],
+    ['Software Engineer', 'Software Engineer II', false],
+    ['Frontend Developer', 'Backend Developer', false],
+  ] as const) assert.equal(sameTitle(a, b), same, `${a} / ${b}`)
+})
+
+test('a job board post is sent on the company page when the same job is there', async () => {
+  const id = '0f3c1a2b-1111-4222-8333-444455556666', asked: string[] = [], saved = { ...READERS }
+  for (const ats of Object.keys(READERS) as (keyof typeof READERS)[]) {
+    READERS[ats] = async (slug: string) => {
+      asked.push(`${ats}/${slug}`)
+      if (ats !== 'lever' || slug !== 'nimbus-cloud') throw new HttpError(404, 'test')
+      const post = (n: string, title: string) => ({ source: 'lever', sourceId: `nimbus-cloud/${n}`, title, company: 'Nimbus Cloud', location: 'Remote', remote: true, url: base + 'lever', applyUrl: base + 'lever', ats: 'lever' as const, postedAt: Date.now() })
+      return { name: 'Nimbus Cloud', jobs: [post(id, 'Frontend Developer, React (Remote)'), post('1f3c1a2b-1111-4222-8333-444455556666', 'Backend Developer')] }
+    }
+  }
+  try {
+    const board = (n: string, title: string, company: string) => ({ source: 'himalayas', sourceId: n, title, company, location: 'Worldwide', remote: true, url: `https://himalayas.app/companies/${company.toLowerCase().replace(' ', '-')}/jobs/${n}`, postedAt: Date.now() })
+    saveJobs([board('h1', 'Frontend Developer - React', 'Nimbus Cloud'), board('h2', 'Data Engineer', 'Quiet Co')])
+    const [found, lost] = ['h1', 'h2'].map((n) => get<Job>('select * from jobs where source_id = ?', n)!)
+    assert.deepEqual(enqueue([found.id, lost.id]), { added: 2, already: 0, companyLimit: 0, byHand: 0 })
+    for (const a of all<Application>(`select * from applications where job_id in (?, ?)`, found.id, lost.id)) await viaCompany(a, get<Job>('select * from jobs where id = ?', a.job_id)!)
+
+    const real = get<Job>(`select * from jobs where source_id = ?`, `nimbus-cloud/${id}`)!
+    const moved = get<Application>('select * from applications where job_id = ?', real.id)!
+    assert.equal(moved.status, 'queued')
+    assert.equal(get('select 1 from applications where job_id = ?', found.id), undefined)
+    const waiting = get<Application>('select * from applications where job_id = ?', lost.id)!
+    assert.equal(waiting.status, 'needs_you')
+    assert.match(waiting.reason, /^Himalayas blocks automatic tools/)
+    assert.ok(asked.includes('lever/nimbus-cloud') && asked.includes('lever/quietco'))
+
+    delete got.lever
+    await applyOnce(moved, real)
+    assert.equal(get<Application>('select * from applications where id = ?', moved.id)!.status, 'applied')
+    assert.equal(got.lever.name, 'Test Person')
+  } finally { Object.assign(READERS, saved) }
+})
+
+test('a site that checks for bots opens in the normal browser instead', async () => {
+  FORMS.challenge = '<!doctype html><title>Just a moment...</title><h1>Performing security verification</h1>'
+  saveJobs([{ source: 'wwr', sourceId: 'bot', title: 'Software Engineer', company: 'Gate', location: 'Remote', remote: true, url: base + 'challenge', postedAt: Date.now() }])
+  const job = get<Job>(`select * from jobs where source_id = 'bot'`)!
+  run(`insert into applications (job_id, status, created_at, updated_at) values (?, 'needs_you', 1, 1)`, job.id)
+  await assist(get<Application>('select * from applications where job_id = ?', job.id)!, job)
+  assert.match(get<Application>('select * from applications where job_id = ?', job.id)!.reason, /opened in your normal browser/)
+  assert.ok(!(await openWindow(async () => {})).pages().some((p) => p.url().endsWith('/challenge')), 'the tab is closed')
 })

@@ -1,9 +1,11 @@
 import type { Level, RegionFit } from './types.ts'
 
+// works for Portuguese, Spanish and German titles too, so "Sênior" counts as senior
 export function levelOf(title: string): Level {
-  if (/\b(intern|internship|trainee|apprentice(ship)?|working student|co-?op)\b/i.test(title)) return 'intern'
-  if (/\b(senior|sr|staff|principal|lead|head|director|manager|vp|vice president|architect|distinguished|fellow|chief|expert|l[5-9]|iii|iv)\b\.?/i.test(title)) return 'senior'
-  if (/\b(junior|jr|entry[\s-]?level|graduate|new grad|early career|associate|fresher|l[123])\b\.?/i.test(title)) return 'junior'
+  const t = title.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+  if (/\b(intern|internship|trainee|apprentice(ship)?|working student|co-?op|estagio|estagiari[oa]|pasante|practicante|praktikant(in)?|werkstudent(in)?)\b/i.test(t)) return 'intern'
+  if (/\b(senior|sr|staff|principal|lead|head|director|manager|vp|vice president|architect|distinguished|fellow|chief|expert|l[5-9]|iii|iv|gerente|coordenador(a)?|coordinador(a)?|lider|jefe|leiter(in)?)\b\.?/i.test(t)) return 'senior'
+  if (/\b(junior|jr|entry[\s-]?level|graduate|new grad|early career|associate|fresher|l[123])\b\.?/i.test(t)) return 'junior'
   return 'mid'
 }
 

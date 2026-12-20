@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Match } from '@/lib/search'
 import type { Level, Search } from '@/lib/types'
-import { ago, call, plural, useApi } from './api'
+import { ago, call, openJob, plural, shortPlace, useApi } from './api'
 import type { Status } from './nav'
 
 type Role = { id: string; label: string; query: string }
@@ -30,8 +30,8 @@ export default function Jobs() {
   useEffect(() => { if (reading === false) void load() }, [reading, load])
 
   const fresh = useMemo(() => data?.jobs.filter((j) => !j.status) || [], [data])
-  const auto = fresh.filter((j) => j.ats), byHand = fresh.length - auto.length
-  const chosen = auto.filter((j) => !off.has(j.id))
+  const auto = fresh.filter((j) => !j.hand), byHand = fresh.length - auto.length
+  const chosen = auto.filter((j) => !off.has(j.id)), fromSites = chosen.filter((j) => !j.ats).length
 
   if (!data) return <p className="py-20 text-soft" role="status">{error || 'Loading jobs...'}</p>
   const s = data.search
@@ -102,9 +102,12 @@ export default function Jobs() {
             {chosen.length ? `Apply to ${plural(chosen.length, 'job')}` : 'No jobs to apply to'}
           </button>
           <p className="max-w-md text-soft">
-            {byHand ? `${plural(byHand, chosen.length ? 'more job' : 'job')} can't be sent automatically. Use "Open and fill" in the list.` : chosen.length ? 'Your resume and details go to every ticked job.' : 'Choose a longer time or more job types to see more.'}
+            {fromSites ? `${plural(fromSites, 'job')} ${fromSites === 1 ? 'is' : 'are'} from job sites. The app sends ${fromSites === 1 ? 'it' : 'them'} through the company's own page when it can find ${fromSites === 1 ? 'it' : 'them'}. The rest wait for you in Applications.`
+              : chosen.length ? 'Your resume and details go to every ticked job.' : 'Choose a longer time or more job types to see more.'}
+            {byHand > 0 && ` ${plural(byHand, 'LinkedIn or Indeed job')} can only be opened.`}
           </p>
         </div>
+        <label className="mt-4 flex w-fit items-center gap-3 text-soft"><input type="checkbox" checked={s.autoOnly} onChange={(e) => change({ autoOnly: e.target.checked })} />Only show jobs the app can send by itself</label>
         {note && <div role="status" className="mt-5 rounded-xl bg-ink px-5 py-4 text-white">{note}</div>}
       </section>
 
@@ -220,17 +223,16 @@ function Row({ j, on, toggle, say, load }: { j: Match; on: boolean; toggle: () =
   const ink = Math.max(0, Math.round(100 - Math.log2(1 + hours) * 13))
   async function open() {
     try {
-      const { link } = await call<{ link: string | null }>('apply', 'POST', { open: j.id })
-      if (link) window.open(link, '_blank', 'noreferrer')
-      else say('Opening the job in its own window. Use the "Fill my details" button there.')
+      const link = await openJob(j.id, j.outside)
+      say(link ? 'The job opened in a new tab. Apply there, then mark it as applied in Applications.' : 'Opening the job in its own window. Use the "Fill my details" button there.')
       load()
     } catch (e) { say((e as Error).message) }
   }
-  const facts = [j.location || 'Location not stated', j.salary, j.min_years !== null && `Asks for ${plural(j.min_years, 'year')}`].filter(Boolean)
+  const facts = [j.location ? shortPlace(j.location) : 'Location not stated', j.salary, j.min_years !== null && `Asks for ${plural(j.min_years, 'year')}`].filter(Boolean)
   return (
     <li className="border-b border-line last:border-0">
       <div className="grid grid-cols-[auto_1fr] items-start gap-x-3 gap-y-2 px-3 py-4 sm:grid-cols-[auto_4.5rem_1fr_auto] sm:px-5">
-        <span className="flex size-6 items-center justify-center">{j.ats && !j.status ? <input type="checkbox" checked={on} onChange={toggle} aria-label={`Apply to ${j.title} at ${j.company}`} /> : null}</span>
+        <span className="flex size-6 items-center justify-center">{!j.hand && !j.status ? <input type="checkbox" checked={on} onChange={toggle} aria-label={`Apply to ${j.title} at ${j.company}`} /> : null}</span>
         <time dateTime={new Date(j.posted_at).toISOString()} title={new Date(j.posted_at).toLocaleString()} className="hidden font-display font-bold tabular-nums sm:block" style={{ color: `color-mix(in oklab, var(--color-fresh) ${ink}%, var(--color-soft))` }}>{ago(j.posted_at, !!j.date_only)}</time>
         <div className="min-w-0">
           <button className="text-left font-semibold underline-offset-4 [overflow-wrap:anywhere] hover:underline" aria-expanded={text !== null}
@@ -240,7 +242,7 @@ function Row({ j, on, toggle, say, load }: { j: Match; on: boolean; toggle: () =
         <div className="col-start-2 flex flex-wrap items-center gap-x-4 text-sm sm:col-start-4 sm:justify-end">
           <a href={j.url} target="_blank" rel="noreferrer" className="py-1 text-soft underline decoration-line underline-offset-4 hover:text-ink">{j.publisher || SITES[j.source] || j.source}</a>
           {j.status ? <Link href={j.status === 'needs_answers' ? '/questions' : '/applications'} className={`font-semibold ${DONE[j.status][1]}`}>{DONE[j.status][0]}</Link>
-            : !j.ats && <button className="btn min-h-10! px-3!" onClick={open}>Open and fill</button>}
+            : !j.ats && <button className="btn min-h-10! px-3!" onClick={open}>{j.outside ? 'Open' : 'Open and fill'}</button>}
         </div>
       </div>
       {text !== null && <div className="max-h-96 overflow-y-auto border-t border-line px-5 py-4 whitespace-pre-line [overflow-wrap:anywhere] sm:pl-[8.6rem]"><p className="max-w-prose">{text}</p></div>}

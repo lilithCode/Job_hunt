@@ -42,6 +42,11 @@ export function boardsIn(text: string): { ats: Ats; slug: string }[] {
   return [...out.values()]
 }
 
+// job sites that turn away automated browsers, so their pages open in the person's own browser
+export const blocksTools = (url: string) => {
+  try { return /(^|\.)(himalayas\.app|jobicy\.com)$/i.test(new URL(url).hostname) } catch { return false }
+}
+
 // sites that ban automated use, so the app only ever links to them
 export const isOffLimits = (url: string) => {
   try { return /(^|\.)(linkedin|indeed|glassdoor)\.[a-z.]+$/i.test(new URL(url).hostname) } catch { return false }

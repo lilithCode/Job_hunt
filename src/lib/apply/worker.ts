@@ -2,14 +2,17 @@ import path from 'node:path'
 import type { BrowserContext, Page } from 'playwright-core'
 import { all, FILES_DIR, get, getProfile, getSettings, run, SHOTS_DIR } from '../db.ts'
 import { countriesIn } from '../countries.ts'
-import { isOffLimits } from '../ats.ts'
+import { blocksTools, isOffLimits } from '../ats.ts'
+import { spawn } from 'node:child_process'
 import { appliedToday, setApp, UNDO_MS } from '../queue.ts'
 import { saveDetails } from '../sources/index.ts'
+import { FEEDS } from '../sources/feeds.ts'
 import { getGreenhouseJob } from '../sources/boards.ts'
 import { HttpError } from '../sources/http.ts'
 import type { Application, Field, Job } from '../types.ts'
 import { cleanLabel, questionKey, resolve, type Ctx, type Saved } from './answers.ts'
 import { closeHidden, hiddenBrowser, openWindow } from './browser.ts'
+import { findCompanyPost } from './find.ts'
 import { fillForm, findForm, highlight, isDone, submitForm, type Files } from './form.ts'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -92,6 +95,21 @@ export async function applyOnce(app: Application, job: Job) {
   }
 }
 
+export const siteName = (job: Pick<Job, 'publisher' | 'source'>) => job.publisher || FEEDS.find((f) => f.id === job.source)?.label || 'This job site'
+
+export const byHandReason = (job: Job) => blocksTools(job.url)
+  ? `${siteName(job)} blocks automatic tools, and this job wasn't found on a company page the app can fill. Open it, apply on the company's site, then mark it as applied.`
+  : `This job is applied for on ${job.company}'s own site, which the app can't send by itself. Use Open and fill.`
+
+// a job board post is sent through the company's own hiring page when the same job is found there
+export async function viaCompany(app: Application, job: Job) {
+  const real = await findCompanyPost(job).catch(() => null)
+  if (!real) return setApp(app.id, { status: 'needs_you', step: '', reason: byHandReason(job) })
+  if (get('select 1 from applications where job_id = ?', real.id)) return run('delete from applications where id = ?', app.id)
+  run('update applications set job_id = ? where id = ?', real.id, app.id)
+  setApp(app.id, { status: 'queued', step: '' })
+}
+
 function closeJob(app: Application, job: Job) {
   run('update jobs set closed = 1 where id = ?', job.id)
   setApp(app.id, { status: 'skipped', reason: 'This job is closed.' })
@@ -107,9 +125,10 @@ function takeNext(): { app: Application; job: Job } | null {
   const rows = all<{ id: number; job_id: number; ats: string; company: string }>(
     `select a.id, a.job_id, j.ats, j.company from applications a join jobs j on j.id = a.job_id where a.status = 'queued' and a.assist = 0 and a.created_at <= ? order by j.posted_at desc limit 200`, Date.now() - UNDO_MS)
   const now = Date.now()
-  const next = rows.find((r) => !busy.has(r.company) && now - (lastStart.get(r.ats) || 0) >= s.gapSeconds * 1000)
+  // a job board post only looks the company up, so it doesn't wait for a hiring system
+  const next = rows.find((r) => !busy.has(r.company) && (!r.ats || now - (lastStart.get(r.ats) || 0) >= s.gapSeconds * 1000))
   if (!next) return null
-  lastStart.set(next.ats, now)
+  if (next.ats) lastStart.set(next.ats, now)
   setApp(next.id, { status: 'running', step: 'filling' })
   return { app: get<Application>('select * from applications where id = ?', next.id)!, job: get<Job>('select * from jobs where id = ?', next.job_id)! }
 }
@@ -143,6 +162,21 @@ async function fillPage(page: Page, id: number) {
   return missing.length ? `Filled. ${missing.length} left for you` : 'Filled. Check it and submit'
 }
 
+// Cloudflare's "Just a moment" page, which a browser run by an app can't get past
+async function botCheck(page: Page) {
+  const title = await page.title().catch(() => '')
+  const text = await page.locator('body').innerText({ timeout: 3000 }).catch(() => '')
+  return /^(just a moment|attention required)/i.test(title) || /performing security verification|checking if the site connection is secure|checking your browser/i.test(text.slice(0, 2000))
+}
+
+// the person's everyday browser, where these checks pass as normal
+export function openInBrowser(url: string) {
+  // tests run without any windows
+  if (!/^https?:\/\//i.test(url) || process.env.JOB_HUNT_HIDE_WINDOW) return
+  const [cmd, ...args] = process.platform === 'darwin' ? ['open', url] : process.platform === 'win32' ? ['rundll32', 'url.dll,FileProtocolHandler', url] : ['xdg-open', url]
+  spawn(cmd, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref()
+}
+
 const finish = (id: number) => setApp(id, { status: 'applied', reason: '', step: '', missing: '[]', applied_at: Date.now() })
 
 export async function assist(app: Application, job: Job) {
@@ -160,7 +194,13 @@ export async function assist(app: Application, job: Job) {
   })
   const page = await c.newPage()
   pageApp.set(page, app.id)
-  await page.goto(job.apply_url || job.url, { waitUntil: 'domcontentloaded', timeout: 45_000 })
+  const link = job.apply_url || job.url
+  await page.goto(link, { waitUntil: 'domcontentloaded', timeout: 45_000 })
+  if (await botCheck(page)) {
+    await page.close()
+    openInBrowser(link)
+    return setApp(app.id, { reason: 'This site checks for bots, so it opened in your normal browser instead. Apply there, then mark it as applied.' })
+  }
   await page.bringToFront()
   if (job.ats) await fillPage(page, app.id).catch(() => {})
   // notice when the person has sent it
@@ -190,7 +230,7 @@ export function startWorker() {
       const next = takeNext()
       if (!next) break
       active++
-      applyOnce(next.app, next.job).catch((e) => setApp(next.app.id, { status: 'failed', reason: String(e) })).finally(() => { active-- })
+      ;(next.job.ats ? applyOnce : viaCompany)(next.app, next.job).catch((e) => setApp(next.app.id, { status: 'failed', reason: String(e) })).finally(() => { active-- })
     }
     if (active) idleSince = 0
     else if (!idleSince) idleSince = Date.now()
