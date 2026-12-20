@@ -1,5 +1,4 @@
 import { all, get, getSettings, run, transaction } from './db.ts'
-import { isOffLimits } from './ats.ts'
 import type { Application, Field, Job, Missing } from './types.ts'
 
 const DAY = 86_400_000
@@ -20,7 +19,7 @@ export function enqueue(ids: number[]): QueueResult {
     // newest jobs first, so the company limit keeps the freshest ones
     const jobs = ids.map((id) => get<Job>('select * from jobs where id = ?', id)).filter((j): j is Job => !!j && !j.closed).sort((a, b) => b.posted_at - a.posted_at)
     for (const j of jobs) {
-      if (isOffLimits(j.apply_url || j.url)) { out.byHand++; continue }
+      if (!j.ats) { out.byHand++; continue }
       const before = get<{ status: string }>(
         'select a.status from applications a join jobs j on j.id = a.job_id where a.job_id = ? or (j.dupe_key = ? and j.location = ?) limit 1', j.id, j.dupe_key, j.location)
       if (before && before.status !== 'skipped' && before.status !== 'failed') { out.already++; continue }

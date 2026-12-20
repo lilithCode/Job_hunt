@@ -145,23 +145,6 @@ export async function lookUpCompany(company: string, hints: string[] = [], syste
 
 const himalayasSlug = (url: string) => url.match(/himalayas\.app\/companies\/([\w-]+)\//)?.[1]
 
-// a company seen on a job board often has its own hiring page, which is the one we can apply on
-async function findNewBoards() {
-  const { roles } = getSettings().search
-  if (!roles.length) return
-  const rows = all<{ company: string; url: string }>(
-    `select company, max(url) url from jobs where ats = '' and closed = 0 and level != 'senior' and company != ''
-     and (${roles.map(() => `roles like '%,' || ? || ',%'`).join(' or ')})
-     and lower(company) not in (select lower(name) from companies) group by lower(company) order by max(posted_at) desc limit 30`, ...roles)
-  await Promise.all(Array.from({ length: 3 }, async () => {
-    for (let r = rows.shift(); r; r = rows.shift()) {
-      const hint = himalayasSlug(r.url)
-      // the name is kept even on a miss, so it isn't looked up again
-      if (!(await lookUpCompany(r.company, hint ? [hint] : [])).length) addCompany('none', r.company.toLowerCase(), r.company, 'looked', 1)
-    }
-  }))
-}
-
 export { himalayasSlug }
 
 // Greenhouse lists have no job text, so read it for the jobs that match the current search
@@ -200,14 +183,13 @@ function checkLevels() {
 export function refresh(force = false): Promise<void> {
   return (state.jobHuntReading ??= (async () => {
     checkLevels()
-    // misses from the older lookup, which tried only one name, are looked up again
-    run(`delete from companies where ats = 'none' and origin = 'found'`)
     const known = get<{ n: number }>(`select count(*) n from companies where origin = 'list'`)!.n
     if (known < companies.length) transaction(() => { for (const [ats, slug, name] of companies) addCompany(ats, slug, name, 'list') })
     // a manual refresh may read company pages again after 5 minutes instead of 30
     if (force) run(`update companies set checked_at = 0 where ats != 'workable' and checked_at < ?`, Date.now() - 5 * MINUTE)
     await Promise.all([readFeeds(), readBoards()])
-    await findNewBoards()
+    // job board posts found on a company's own page become ready to send
+    await (await import('../apply/find.ts')).resolveBoardJobs()
     await readDetails()
     run('delete from jobs where posted_at < ? and id not in (select job_id from applications)', Date.now() - KEEP_DAYS * DAY)
   })().finally(() => { state.jobHuntReading = undefined }))

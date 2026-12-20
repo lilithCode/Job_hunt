@@ -20,15 +20,15 @@ Then open http://localhost:4800
 
 1. Go to **Profile**, fill in your details and upload your resume.
 2. Go to **Jobs** and pick the job types you want.
-3. Pick how new the jobs should be, like the last 24 hours.
-4. Click **Apply**.
+3. Pick how new the jobs should be. Each time range shows how many jobs are ready to send.
+4. Click **Apply to N jobs**.
 
 You get 10 seconds to undo before anything is sent.
 
 ## Where the jobs come from
 
 - **Company job pages** on Greenhouse, Lever, Ashby and Workable. These get filled and sent for you.
-- **Job sites** like We Work Remotely, Remote OK, Remotive, Himalayas and Jobicy. The app looks for the same job on the company's own page and applies there. If it can't find it, the job waits for you in **Applications**.
+- **Job sites** like We Work Remotely, Remote OK, Remotive, Himalayas and Jobicy. In the background the app looks for the same job on the company's own page. When it finds it, the job moves to **Ready to send**. The rest stay under **Apply yourself**, where you open them and mark them as applied.
 - Himalayas and Jobicy block automatic tools, so their jobs open in your normal browser.
 - **LinkedIn and Indeed** don't allow bots, so you only get a search link for them. Add a free JSearch key in Settings and their jobs show up in the list too.
 
@@ -37,8 +37,8 @@ You get 10 seconds to undo before anything is sent.
 - If a form asks something your profile can't answer, the job waits on the **Questions** page. Answer it once and every job with the same question uses it.
 - A job only counts as applied when the site says it got it.
 - Captchas are left for you.
-- Tick **Only show jobs the app can send by itself** if you want one click to cover the whole list.
-- By default it sends up to 600 a day and 2 per company every 90 days. You can change this in Settings.
+- One role posted for many countries is sent once.
+- By default it sends up to 600 a day and 2 per company every 90 days. You can change this in Settings. The count on the Apply button already leaves out what goes over these limits.
 
 ## Tests
 

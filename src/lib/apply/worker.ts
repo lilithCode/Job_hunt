@@ -2,7 +2,7 @@ import path from 'node:path'
 import type { BrowserContext, Page } from 'playwright-core'
 import { all, FILES_DIR, get, getProfile, getSettings, run, SHOTS_DIR } from '../db.ts'
 import { countriesIn } from '../countries.ts'
-import { blocksTools, isOffLimits } from '../ats.ts'
+import { isOffLimits } from '../ats.ts'
 import { spawn } from 'node:child_process'
 import { appliedToday, setApp, UNDO_MS } from '../queue.ts'
 import { saveDetails } from '../sources/index.ts'
@@ -97,14 +97,10 @@ export async function applyOnce(app: Application, job: Job) {
 
 export const siteName = (job: Pick<Job, 'publisher' | 'source'>) => job.publisher || FEEDS.find((f) => f.id === job.source)?.label || 'This job site'
 
-export const byHandReason = (job: Job) => blocksTools(job.url)
-  ? `${siteName(job)} blocks automatic tools, and this job wasn't found on a company page the app can fill. Open it, apply on the company's site, then mark it as applied.`
-  : `This job is applied for on ${job.company}'s own site, which the app can't send by itself. Use Open and fill.`
-
 // a job board post is sent through the company's own hiring page when the same job is found there
 export async function viaCompany(app: Application, job: Job) {
   const real = await findCompanyPost(job).catch(() => null)
-  if (!real) return setApp(app.id, { status: 'needs_you', step: '', reason: byHandReason(job) })
+  if (!real) return setApp(app.id, { status: 'needs_you', step: '', reason: `Not found on a company page the app can fill. Apply on ${siteName(job)} yourself.` })
   if (get('select 1 from applications where job_id = ?', real.id)) return run('delete from applications where id = ?', app.id)
   run('update applications set job_id = ? where id = ?', real.id, app.id)
   setApp(app.id, { status: 'queued', step: '' })
@@ -199,7 +195,7 @@ export async function assist(app: Application, job: Job) {
   if (await botCheck(page)) {
     await page.close()
     openInBrowser(link)
-    return setApp(app.id, { reason: 'This site checks for bots, so it opened in your normal browser instead. Apply there, then mark it as applied.' })
+    return setApp(app.id, { reason: 'This site checks for bots, so it opened in your normal browser. Mark it as applied after you send it.' })
   }
   await page.bringToFront()
   if (job.ats) await fillPage(page, app.id).catch(() => {})
@@ -218,6 +214,8 @@ export function startWorker() {
   // left over from the last time the app was closed
   run(`update applications set status = 'needs_you', step = 'unconfirmed', reason = ? where status = 'running' and step = 'sending'`, REASONS.unconfirmed)
   run(`update applications set status = 'queued', step = '' where status = 'running'`)
+  // job board posts an older version queued but could never send go back to the Jobs page
+  run(`delete from applications where status = 'needs_you' and (reason like '%blocks automatic tools%' or reason like '%can''t send by itself%')`)
 
   let active = 0, idleSince = 0
   const tick = async () => {

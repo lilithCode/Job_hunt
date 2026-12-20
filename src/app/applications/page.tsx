@@ -75,27 +75,30 @@ function Item({ r, act, say, load }: { r: Row; act: (a: string, ids?: number[]) 
       load()
     } catch (e) { say((e as Error).message) }
   }
+  const why = r.status === 'needs_answers' ? `${plural(asks.length, 'question')} to answer: ${asks.slice(0, 2).map((a) => a.label.slice(0, 90)).join('; ')}${asks.length > 2 ? ` and ${asks.length - 2} more` : ''}` : r.reason
+  const mine = ['needs_you', 'needs_answers', 'failed'].includes(r.status)
   return (
-    <li className="border-b border-line px-4 py-4 last:border-0 sm:px-5">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0 basis-64 grow">
-          <a href={r.url} target="_blank" rel="noreferrer" className="font-semibold underline-offset-4 [overflow-wrap:anywhere] hover:underline">{r.title}</a>
-          <p className="text-soft [overflow-wrap:anywhere]"><span className="text-ink">{r.company}</span>{r.location && `, ${shortPlace(r.location)}`}</p>
-          {r.reason && <p className="mt-1 max-w-prose text-wait">{r.reason}</p>}
-          {r.status === 'needs_answers' && <p className="mt-1 max-w-prose text-wait">{plural(asks.length, 'question')} to answer: {asks.slice(0, 2).map((a) => a.label.slice(0, 90)).join('; ')}{asks.length > 2 && ` and ${asks.length - 2} more`}</p>}
+    <li className="grid gap-x-6 gap-y-2 border-b border-line px-4 py-4 last:border-0 sm:grid-cols-[1fr_auto] sm:px-5">
+      <div className="min-w-0">
+        <a href={r.url} target="_blank" rel="noreferrer" className="font-semibold underline-offset-4 [overflow-wrap:anywhere] hover:underline">{r.title}</a>
+        <p className="text-soft [overflow-wrap:anywhere]"><span className="text-ink">{r.company}</span>{r.location && `, ${shortPlace(r.location)}`}</p>
+      </div>
+      <span className="row-start-1 flex items-center gap-3 justify-self-start text-sm sm:col-start-2 sm:justify-self-end"><span className={`rounded-full px-3 py-0.5 font-semibold ${look}`}>{label}</span><span className="text-soft">{since(r.applied_at || r.updated_at)}</span></span>
+      {why && <p className="max-w-prose text-[0.95rem] text-ink/80 sm:col-span-2">{why}</p>}
+      {(mine || sent.length > 0 || r.shot || r.status !== 'applied') && (
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+          {r.status === 'needs_answers' && <Link href="/questions" className="btn btn-sm">Answer</Link>}
+          {mine && <button className="btn btn-sm" onClick={window_}>{r.outside ? 'Open' : 'Open and fill'}</button>}
+          {['needs_you', 'failed'].includes(r.status) && <button className="btn btn-sm" onClick={() => act('applied', [r.id])}>Mark as applied</button>}
+          <span className="flex flex-wrap text-sm">
+            {['failed', 'needs_you'].includes(r.status) && !again && !r.outside && <button className="btn-text" onClick={() => act('retry', [r.id])}>Try again</button>}
+            {sent.length > 0 && <button className="btn-text" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'See'} what was filled in</button>}
+            {r.shot && <a className="btn-text flex items-center" href={`/api/shots/${r.id}`} target="_blank" rel="noreferrer">See the page</a>}
+            {r.status !== 'running' && r.status !== 'applied' && <button className="btn-text" onClick={() => act('remove', [r.id])}>Remove</button>}
+          </span>
         </div>
-        <span className="flex items-center gap-3 text-sm"><span className="text-soft">{since(r.applied_at || r.updated_at)}</span><span className={`rounded-full px-3 py-1 font-semibold ${look}`}>{label}</span></span>
-      </div>
-      <div className="-ml-2 flex flex-wrap items-center">
-        {r.status === 'needs_answers' && <Link href="/questions" className="btn-text flex items-center">Answer</Link>}
-        {['needs_you', 'needs_answers', 'failed'].includes(r.status) && <button className="btn-text" onClick={window_}>{r.outside ? 'Open' : 'Open and fill'}</button>}
-        {['needs_you', 'failed'].includes(r.status) && <button className="btn-text" onClick={() => act('applied', [r.id])}>Mark as applied</button>}
-        {['failed', 'needs_you'].includes(r.status) && !again && <button className="btn-text" onClick={() => act('retry', [r.id])}>Try again</button>}
-        {sent.length > 0 && <button className="btn-text" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'See'} what was filled in</button>}
-        {r.shot && <a className="btn-text flex items-center" href={`/api/shots/${r.id}`} target="_blank" rel="noreferrer">See the page</a>}
-        {r.status !== 'running' && r.status !== 'applied' && <button className="btn-text" onClick={() => act('remove', [r.id])}>Remove</button>}
-      </div>
-      {open && <dl className="mt-2 grid gap-x-6 gap-y-2 rounded-lg bg-paper p-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">{sent.map((s, i) => <div key={i} className="contents"><dt className="text-soft">{s.label}</dt><dd className="mb-2 whitespace-pre-line [overflow-wrap:anywhere] sm:mb-0">{s.value}</dd></div>)}</dl>}
+      )}
+      {open && <dl className="grid gap-x-6 sm:col-span-2 gap-y-2 rounded-lg bg-paper p-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">{sent.map((s, i) => <div key={i} className="contents"><dt className="text-soft">{s.label}</dt><dd className="mb-2 whitespace-pre-line [overflow-wrap:anywhere] sm:mb-0">{s.value}</dd></div>)}</dl>}
     </li>
   )
 }

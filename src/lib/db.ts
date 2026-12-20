@@ -23,7 +23,7 @@ create table if not exists jobs (
   description text not null default '', salary text not null default '', posted_at integer not null,
   date_only integer not null default 0, first_seen_at integer not null, roles text not null default '',
   level text not null default 'mid', min_years integer, closed integer not null default 0,
-  detailed integer not null default 0, unique (source, source_id)
+  detailed integer not null default 0, looked_at integer not null default 0, same_as integer, unique (source, source_id)
 );
 create index if not exists jobs_posted on jobs (posted_at);
 create index if not exists jobs_dupe on jobs (dupe_key);
@@ -55,6 +55,10 @@ export function db(): DatabaseSync {
   const d = new DatabaseSync(path.join(DATA_DIR, 'jobs.db'))
   d.exec('pragma journal_mode = wal; pragma busy_timeout = 5000; pragma foreign_keys = on;')
   d.exec(SCHEMA)
+  // columns added after the first version: when a job board post was looked up, and the company's own post it matched
+  for (const sql of ['alter table jobs add column looked_at integer not null default 0', 'alter table jobs add column same_as integer']) {
+    try { d.exec(sql) } catch { /* already there */ }
+  }
   store.jobHuntDb = d
   return d
 }

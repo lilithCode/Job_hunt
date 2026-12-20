@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net'
 import { chromium, type Browser } from 'playwright-core'
 import { FORMS } from './fixtures/forms.ts'
 import { ctx, profile } from './profile.ts'
+import type { Search } from '../src/lib/types.ts'
 
 // must be set before the database is opened
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'job-hunt-test-'))
@@ -16,12 +17,14 @@ process.env.JOB_HUNT_HIDE_WINDOW = '1'
 const { browserPath, closeHidden, hiddenBrowser, openWindow } = await import('../src/lib/apply/browser.ts')
 const { fillForm, findForm, submitForm } = await import('../src/lib/apply/form.ts')
 const { applyOnce, assist, viaCompany } = await import('../src/lib/apply/worker.ts')
-const { sameTitle } = await import('../src/lib/apply/find.ts')
+const { resolveBoardJobs, sameTitle } = await import('../src/lib/apply/find.ts')
 const { READERS } = await import('../src/lib/sources/boards.ts')
 const { HttpError } = await import('../src/lib/sources/http.ts')
 const { all, get, run, saveProfile } = await import('../src/lib/db.ts')
 const { enqueue, openQuestions, saveAnswers } = await import('../src/lib/queue.ts')
 const { saveJobs, slugsFor } = await import('../src/lib/sources/index.ts')
+const { baseTitle, findJobs } = await import('../src/lib/search.ts')
+const { DEFAULT_SETTINGS } = await import('../src/lib/defaults.ts')
 type Application = import('../src/lib/types.ts').Application
 type Job = import('../src/lib/types.ts').Job
 
@@ -185,7 +188,17 @@ test('names a company page might have, and titles that are the same job', () => 
   ] as const) assert.equal(sameTitle(a, b), same, `${a} / ${b}`)
 })
 
-test('a job board post is sent on the company page when the same job is there', async () => {
+test('one role listed for many countries shows once, and the company limit is counted', () => {
+  assert.equal(baseTitle('LLM Engineer (Remote - Turkey)'), 'LLM Engineer')
+  assert.equal(baseTitle('Frontend Developer (React)'), 'Frontend Developer (React)')
+  const post = (n: number, title: string) => ({ source: 'ashby', sourceId: `orbit/${n}`, title, company: 'Orbit Labs', location: 'Remote', remote: true, url: base + 'ashby', applyUrl: base + 'ashby', ats: 'ashby' as const, postedAt: Date.now() - n * 60_000 })
+  saveJobs([post(1, 'Platform Engineer (Remote - Greece)'), post(2, 'Platform Engineer (Remote - Serbia)'), post(3, 'Data Engineer'), post(4, 'Web Engineer')])
+  const s = { ...DEFAULT_SETTINGS.search, roles: [], keywords: ['Engineer'], levels: ['junior', 'mid', 'intern', 'senior'] as Search['levels'], within: 0 }
+  const mine = findJobs(s).filter((j) => j.company === 'Orbit Labs')
+  assert.deepEqual(mine.map((j) => [j.title, j.limited]), [['Platform Engineer (Remote - Greece)', false], ['Data Engineer', false], ['Web Engineer', true]])
+})
+
+test('a job board post is linked to the company page, and only that one is sent', async () => {
   const id = '0f3c1a2b-1111-4222-8333-444455556666', asked: string[] = [], saved = { ...READERS }
   for (const ats of Object.keys(READERS) as (keyof typeof READERS)[]) {
     READERS[ats] = async (slug: string) => {
@@ -197,24 +210,30 @@ test('a job board post is sent on the company page when the same job is there', 
   }
   try {
     const board = (n: string, title: string, company: string) => ({ source: 'himalayas', sourceId: n, title, company, location: 'Worldwide', remote: true, url: `https://himalayas.app/companies/${company.toLowerCase().replace(' ', '-')}/jobs/${n}`, postedAt: Date.now() })
-    saveJobs([board('h1', 'Frontend Developer - React', 'Nimbus Cloud'), board('h2', 'Data Engineer', 'Quiet Co')])
-    const [found, lost] = ['h1', 'h2'].map((n) => get<Job>('select * from jobs where source_id = ?', n)!)
-    assert.deepEqual(enqueue([found.id, lost.id]), { added: 2, already: 0, companyLimit: 0, byHand: 0 })
-    for (const a of all<Application>(`select * from applications where job_id in (?, ?)`, found.id, lost.id)) await viaCompany(a, get<Job>('select * from jobs where id = ?', a.job_id)!)
+    saveJobs([board('h1', 'Frontend Developer - React', 'Nimbus Cloud'), board('h2', 'Frontend Engineer', 'Quiet Co')])
+    const job = (n: string) => get<Job>('select * from jobs where source_id = ?', n)!
+    // the queue never takes a post it can't send
+    assert.deepEqual(enqueue([job('h1').id, job('h2').id]), { added: 0, already: 0, companyLimit: 0, byHand: 2 })
 
-    const real = get<Job>(`select * from jobs where source_id = ?`, `nimbus-cloud/${id}`)!
-    const moved = get<Application>('select * from applications where job_id = ?', real.id)!
-    assert.equal(moved.status, 'queued')
-    assert.equal(get('select 1 from applications where job_id = ?', found.id), undefined)
-    const waiting = get<Application>('select * from applications where job_id = ?', lost.id)!
-    assert.equal(waiting.status, 'needs_you')
-    assert.match(waiting.reason, /^Himalayas blocks automatic tools/)
+    await resolveBoardJobs()
+    const real = job(`nimbus-cloud/${id}`)
+    assert.equal(job('h1').same_as, real.id)
+    assert.equal(job('h2').same_as, null)
+    assert.ok(job('h2').looked_at > 0)
     assert.ok(asked.includes('lever/nimbus-cloud') && asked.includes('lever/quietco'))
 
+    assert.deepEqual(enqueue([real.id]), { added: 1, already: 0, companyLimit: 0, byHand: 0 })
     delete got.lever
-    await applyOnce(moved, real)
-    assert.equal(get<Application>('select * from applications where id = ?', moved.id)!.status, 'applied')
+    await applyOnce(get<Application>('select * from applications where job_id = ?', real.id)!, real)
+    assert.equal(get<Application>('select * from applications where job_id = ?', real.id)!.status, 'applied')
     assert.equal(got.lever.name, 'Test Person')
+
+    // tried again by hand and still not found: it says so plainly
+    run(`insert into applications (job_id, status, created_at, updated_at) values (?, 'queued', 1, 1)`, job('h2').id)
+    await viaCompany(get<Application>('select * from applications where job_id = ?', job('h2').id)!, job('h2'))
+    const left = get<Application>('select * from applications where job_id = ?', job('h2').id)!
+    assert.equal(left.status, 'needs_you')
+    assert.match(left.reason, /^Not found on a company page the app can fill\. Apply on Himalayas yourself\.$/)
   } finally { Object.assign(READERS, saved) }
 })
 

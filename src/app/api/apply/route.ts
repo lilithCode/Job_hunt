@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   }
   const link = job.apply_url || job.url, now = Date.now()
   const outside = isOffLimits(link) || blocksTools(link)
-  const reason = outside ? `Apply on ${siteName(job)}, then mark it as applied here.` : 'Finish this one in the window that opened.'
+  const reason = outside ? `Opened on ${siteName(job)}. Mark it as applied after you send it.` : 'Opened in the app window. Press Fill my details there, check the form and send it.'
   run(`insert into applications (job_id, status, reason, assist, created_at, updated_at) values (?, 'needs_you', ?, ?, ?, ?)
        on conflict (job_id) do update set status = 'needs_you', reason = excluded.reason, assist = excluded.assist, updated_at = excluded.updated_at`, job.id, reason, outside ? 0 : 1, now, now)
   return ok({ link: outside ? link : null })

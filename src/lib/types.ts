@@ -77,6 +77,9 @@ export type Job = {
   level: Level
   min_years: number | null
   closed: number
+  looked_at: number
+  // a job board post that is the same job as this company post
+  same_as: number | null
 }
 
 export type RawJob = {
@@ -105,8 +108,6 @@ export type Search = {
   maxYears: number | null
   remoteOnly: boolean
   includeClosedRegions: boolean
-  // hide jobs the app can't send by itself
-  autoOnly: boolean
 }
 
 export type Settings = {

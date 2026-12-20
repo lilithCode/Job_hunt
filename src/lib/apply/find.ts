@@ -1,5 +1,5 @@
-import { all, get } from '../db.ts'
-import { boardsIn, blocksTools, parseAtsUrl } from '../ats.ts'
+import { all, get, getSettings, run } from '../db.ts'
+import { boardsIn, blocksTools, isOffLimits, parseAtsUrl } from '../ats.ts'
 import { getText } from '../sources/http.ts'
 import { himalayasSlug, lookUpCompany, readCompany, slugsFor } from '../sources/index.ts'
 import { READERS } from '../sources/boards.ts'
@@ -33,7 +33,7 @@ export async function findCompanyPost(job: Job): Promise<Job | null> {
 
   // a direct link in the job text or on the job page
   const description = get<{ description: string }>('select description from jobs where id = ?', job.id)?.description || ''
-  const page = blocksTools(job.url) ? '' : await getText(job.url).catch(() => '')
+  const page = blocksTools(job.url) || isOffLimits(job.url) ? '' : await getText(job.url).catch(() => '')
   const text = [job.url, job.apply_url, description, page].join(' ')
   for (const link of new Set(text.match(/https?:\/\/[^\s"'<>)\]]+/g) || [])) {
     const a = parseAtsUrl(link.replaceAll('&amp;', '&'))
@@ -51,4 +51,21 @@ export async function findCompanyPost(job: Job): Promise<Job | null> {
     if (hit) return hit
   }
   return null
+}
+
+const DAY = 86_400_000
+
+// Job board posts that fit the search are looked up a few at a time, so the Jobs page can show the ones that are ready to send
+export async function resolveBoardJobs(limit = 60) {
+  const { roles, levels } = getSettings().search
+  if (!roles.length || !levels.length) return
+  const todo = all<Job>(
+    `select * from jobs where ats = '' and closed = 0 and same_as is null and looked_at < ? and level in (${levels.map(() => '?').join(',')})
+     and (${roles.map(() => `roles like '%,' || ? || ',%'`).join(' or ')}) order by posted_at desc limit ?`, Date.now() - 3 * DAY, ...levels, ...roles, limit)
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    for (let job = todo.shift(); job; job = todo.shift()) {
+      const real = isOffLimits(job.url) ? null : await findCompanyPost(job).catch(() => null)
+      run('update jobs set looked_at = ?, same_as = ? where id = ?', Date.now(), real && real.id !== job.id ? real.id : null, job.id)
+    }
+  }))
 }
