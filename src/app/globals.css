@@ -1,0 +1,55 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/gabarito';
+@import '@fontsource-variable/onest';
+
+@theme {
+  --color-paper: #f2f0f7;
+  --color-sheet: #ffffff;
+  --color-ink: #2b1838;
+  --color-soft: #6a5a77;
+  --color-line: #dcd5e5;
+  --color-fresh: #d6246e;
+  --color-fresh-deep: #b3175a;
+  --color-fresh-wash: #fbe6ef;
+  --color-sent: #0b7363;
+  --color-sent-wash: #dff2ee;
+  --color-wait: #9a5200;
+  --color-wait-wash: #faecd8;
+  --font-display: 'Gabarito Variable', system-ui, sans-serif;
+  --font-sans: 'Onest Variable', system-ui, sans-serif;
+}
+
+@layer base {
+  html { scrollbar-gutter: stable; }
+  body { background: var(--color-paper); color: var(--color-ink); font-size: 16px; line-height: 1.5; }
+  h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; }
+  button:not(:disabled), summary, label:has(input[type='checkbox'], input[type='radio']) { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-fresh); outline-offset: 2px; border-radius: 4px; }
+  input[type='checkbox'], input[type='radio'] { accent-color: var(--color-fresh); width: 18px; height: 18px; flex: none; }
+  ::selection { background: var(--color-fresh); color: #fff; }
+  @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+}
+
+@layer components {
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 10px; font-weight: 550; white-space: nowrap; background: var(--color-sheet); border: 1px solid var(--color-line); }
+  .btn:hover:not(:disabled) { border-color: var(--color-ink); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-main { background: var(--color-fresh); border-color: var(--color-fresh); color: #fff; }
+  .btn-main:hover:not(:disabled) { background: var(--color-fresh-deep); border-color: var(--color-fresh-deep); }
+  .btn-text { min-height: 44px; padding: 0 8px; font-weight: 550; text-decoration: underline; text-decoration-color: var(--color-line); text-underline-offset: 4px; }
+  .btn-text:hover { text-decoration-color: currentColor; }
+  /* a form line to write on */
+  .line { width: 100%; min-height: 44px; padding: 8px 2px; background: transparent; border: 0; border-bottom: 2px solid var(--color-line); border-radius: 0; }
+  .line:hover { border-color: var(--color-soft); }
+  .line:focus { outline: none; border-color: var(--color-fresh); }
+  textarea.line { padding: 10px 12px; border: 2px solid var(--color-line); border-radius: 8px; line-height: 1.5; field-sizing: content; min-height: 92px; max-height: 420px; }
+  .line::placeholder { color: #8b7d97; }
+  /* blanks in the home page sentence */
+  .blank { cursor: pointer; padding: 0 2px; border-bottom: 3px solid var(--color-fresh); color: var(--color-fresh-deep); font: inherit; text-align: left; box-decoration-break: clone; }
+  .blank:hover, .blank[aria-expanded='true'] { background: var(--color-fresh-wash); }
+  .chip { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid var(--color-line); border-radius: 99px; background: var(--color-sheet); }
+  .chip:hover { border-color: var(--color-ink); }
+  .chip[aria-pressed='true'], .chip:has(input:checked) { background: var(--color-ink); border-color: var(--color-ink); color: #fff; }
+  .chip input { position: absolute; opacity: 0; pointer-events: none; }
+  .chip:has(:focus-visible) { outline: 3px solid var(--color-fresh); outline-offset: 2px; }
+}
