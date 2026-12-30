@@ -36,6 +36,7 @@ export function AccountForm({ mode }: { mode: keyof typeof TEXT }) {
           {mode !== 'reset' && <label><span className="text-[13px] text-soft">Email</span><input className="line" name="email" type="email" autoComplete="username" required autoFocus /></label>}
           <label><span className="text-[13px] text-soft">Password{fresh && ', at least 10 characters'}</span><input className="line" name="password" type="password" autoComplete={fresh ? 'new-password' : 'current-password'} minLength={fresh ? 10 : undefined} required /></label>
           {error && <p role="alert" className="rounded-lg bg-bad-wash px-3 py-2 text-bad">{error}</p>}
+          {mode === 'signup' && <p className="text-[13px] text-soft">By creating an account you agree to how your data is used. Read the <Link className="underline underline-offset-4" href="/privacy">privacy page</Link>.</p>}
           <button className="btn btn-go w-full" disabled={busy}>{busy ? 'One moment...' : t.button}</button>
         </form>
       </section>
@@ -59,7 +60,7 @@ export function AccountSettings({ email }: { email: string }) {
     <section className="surface mt-3 p-4 @2xl:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0"><h2 className="text-base font-semibold tracking-tight">Account</h2><p className="mt-0.5 text-[13px] break-words text-soft">{email}</p></div>
-        <button className="btn" onClick={logout}>Log out</button>
+        <div className="flex items-center gap-3"><Link className="text-[13px] text-soft underline underline-offset-4" href="/privacy">Privacy</Link><button className="btn" onClick={logout}>Log out</button></div>
       </div>
       <details className="mt-3 border-t border-line pt-3">
         <summary className="font-medium">Change password</summary>

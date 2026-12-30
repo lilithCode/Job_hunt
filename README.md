@@ -66,7 +66,8 @@ To open it on your phone, use [Tailscale](https://tailscale.com) and add `Enviro
 
 - `npm run first-account -- you@example.com` moves the data from the version before accounts into the first account. It keeps a copy in `data/jobs-before-accounts.db`.
 - `npm run reset-link -- person@example.com` makes a link for someone who forgot their password. It works once, for 24 hours.
-- Set `JOB_HUNT_SIGNUP=closed` to stop new accounts.
+- Set `JOB_HUNT_SIGNUP=closed` to stop new accounts. There is room for 100, change it with `JOB_HUNT_MAX_PEOPLE`.
+- Set `JOB_HUNT_PUBLIC=name.vercel.app` when people reach the server through another address.
 - New accounts can send 25 applications a day. All accounts share one queue that takes turns, with a pause between forms on the same hiring system.
 
 ## Where the jobs come from

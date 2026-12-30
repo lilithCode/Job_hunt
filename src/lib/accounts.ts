@@ -68,10 +68,13 @@ export function addPerson(email: string, hash = '', extra: { owner?: boolean; da
 
 export async function signUp(email: unknown, password: unknown) {
   checkPassword(password)
+  if (allPeople().length >= (Number(process.env.JOB_HUNT_MAX_PEOPLE) || 100)) throw new AccountError('Job Hunt is full right now. Please try again later.')
   return startSession(addPerson(tidy(email), await hashPassword(password)))
 }
 
 export async function logIn(email: unknown, password: unknown) {
+  // checking a password is slow on purpose, so all logins together have a limit too
+  limit('login', 300, 5)
   limit(`login:${tidy(email)}`, 10, 15)
   const p = db().prepare('select id, hash from people where email = ?').get(tidy(email)) as { id: string; hash: string } | undefined
   if (!(await samePassword(String(password || '').slice(0, 200), p?.hash || ''))) throw new AccountError('Wrong email or password.')

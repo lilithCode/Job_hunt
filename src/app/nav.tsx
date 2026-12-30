@@ -11,7 +11,7 @@ const MAIN: [string, string, LucideIcon][] = [['Jobs', '/', BriefcaseBusiness], 
 const MORE: [string, string, LucideIcon][] = [['Profile', '/profile', UserRound], ['Settings', '/settings', Settings]]
 
 export function Shell({ children }: { children: ReactNode }) {
-  return /^\/(login|signup|reset)$/.test(usePathname()) ? children : <Frame>{children}</Frame>
+  return /^\/(login|signup|reset|privacy)$/.test(usePathname()) ? children : <Frame>{children}</Frame>
 }
 
 function Frame({ children }: { children: ReactNode }) {

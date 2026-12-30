@@ -8,7 +8,7 @@ const TYPES: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp',
 }
 const RESUME = ['pdf', 'doc', 'docx']
-const MAX = 10 * 1024 * 1024
+const MAX = 10 * 1024 * 1024, ALL = 50 * 1024 * 1024
 const FIELDS = 'id, kind, title, issuer, issued, link, filename, mime, size, is_default, created_at'
 
 export type NewDoc = { kind: Doc['kind']; title?: string; issuer?: string; issued?: string; link?: string; filename?: string; bytes?: Uint8Array }
@@ -23,6 +23,7 @@ export function addDoc(d: NewDoc): number {
     const ext = path.extname(filename).slice(1).toLowerCase()
     if (!TYPES[ext] || (d.kind === 'resume' && !RESUME.includes(ext))) throw new Error(d.kind === 'resume' ? 'Use a PDF or Word file for your resume.' : 'Use a PDF, Word or image file.')
     if (d.bytes.length > MAX) throw new Error('That file is over 10 MB.')
+    if (get<{ n: number }>('select coalesce(sum(size), 0) n from documents')!.n + d.bytes.length > ALL) throw new Error('Your files are over 50 MB together. Remove one first.')
     // kept in its own folder so the original name is what the company sees
     const dir = crypto.randomUUID()
     fs.mkdirSync(path.join(filesDir(), dir), { recursive: true, mode: 0o700 })

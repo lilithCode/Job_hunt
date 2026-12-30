@@ -65,7 +65,7 @@ export function news(now = Date.now()): Alert[] {
 }
 
 export async function send(alert: Alert) {
-  const vapidDetails = { subject: `https://${process.env.JOB_HUNT_HOST || 'localhost'}`, ...keys() }
+  const vapidDetails = { subject: `https://${process.env.JOB_HUNT_PUBLIC || process.env.JOB_HUNT_HOST || 'localhost'}`, ...keys() }
   await Promise.all(all<{ endpoint: string; sub: string }>('select endpoint, sub from devices').map((d) =>
     webpush.sendNotification(JSON.parse(d.sub), JSON.stringify(alert), { vapidDetails, TTL: 6 * 3600, timeout: 10_000 }).catch((e) => {
       // the person turned alerts off in the browser

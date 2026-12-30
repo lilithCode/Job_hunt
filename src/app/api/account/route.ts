@@ -3,7 +3,7 @@ import { awake } from '@/lib/awake.ts'
 import { bad, ok } from '@/lib/http.ts'
 import { cookie, tokenOf } from '@/lib/session.ts'
 
-const signedIn = (req: Request, token: string) => Response.json({ ok: true }, { headers: { 'set-cookie': cookie(req, token) } })
+const signedIn = (req: Request, token: string) => Response.json({ ok: true }, { headers: { 'set-cookie': cookie(req, token), 'cache-control': 'private, no-store' } })
 
 // the only route that works without a login
 export async function POST(req: Request) {

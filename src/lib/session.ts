@@ -16,5 +16,7 @@ export const mine = <A extends unknown[]>(fn: (req: Request, me: Person, ...a: A
   if (!me) return bad('Log in first.', 401)
   const out = await asPerson(me.id, () => fn(req, me, ...a))
   if (req.method !== 'GET') wake(me.id)
+  // nothing between the server and the person may keep a copy
+  out.headers.set('cache-control', 'private, no-store')
   return out
 }

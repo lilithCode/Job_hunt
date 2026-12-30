@@ -100,3 +100,13 @@ test('a deleted account leaves nothing behind', async () => {
   assert.ok(!fs.existsSync(folder))
   assert.ok(wanted().search.roles.length)
 })
+
+test('the number of accounts and the size of files have a limit', async () => {
+  process.env.JOB_HUNT_MAX_PEOPLE = String(A.allPeople().length)
+  try { await assert.rejects(A.signUp('late@example.com', PASS), /full right now/) } finally { delete process.env.JOB_HUNT_MAX_PEOPLE }
+  D.asPerson(omarMe.id, () => {
+    const add = () => addDoc({ kind: 'certificate', filename: 'a.pdf', bytes: new Uint8Array(10 * 1024 * 1024) })
+    for (let i = 0; i < 5; i++) add()
+    assert.throws(add, /over 50 MB together/)
+  })
+})
