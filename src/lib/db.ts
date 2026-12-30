@@ -22,7 +22,7 @@ create table if not exists jobs (
   url text not null, apply_url text not null default '', ats text not null default '', publisher text not null default '',
   description text not null default '', salary text not null default '', posted_at integer not null,
   date_only integer not null default 0, first_seen_at integer not null, roles text not null default '',
-  level text not null default 'mid', min_years integer, closed integer not null default 0,
+  level text not null default 'mid', min_years integer, closed integer not null default 0, closed_at integer not null default 0,
   detailed integer not null default 0, looked_at integer not null default 0, same_as integer, unique (source, source_id)
 );
 create index if not exists jobs_posted on jobs (posted_at);
@@ -35,7 +35,8 @@ create table if not exists applications (
   id integer primary key, job_id integer not null unique references jobs (id), status text not null,
   step text not null default '', reason text not null default '', missing text not null default '[]',
   sent text not null default '[]', shot text not null default '', assist integer not null default 0,
-  attempts integer not null default 0, created_at integer not null, updated_at integer not null, applied_at integer
+  attempts integer not null default 0, created_at integer not null, updated_at integer not null, applied_at integer,
+  confirmed integer not null default 0
 );
 create index if not exists applications_status on applications (status);
 create table if not exists answers (
@@ -56,7 +57,13 @@ export function db(): DatabaseSync {
   d.exec('pragma journal_mode = wal; pragma busy_timeout = 5000; pragma foreign_keys = on;')
   d.exec(SCHEMA)
   // columns added after the first version: when a job board post was looked up, and the company's own post it matched
-  for (const sql of ['alter table jobs add column looked_at integer not null default 0', 'alter table jobs add column same_as integer']) {
+  for (const sql of [
+    'alter table jobs add column looked_at integer not null default 0',
+    'alter table jobs add column same_as integer',
+    'alter table jobs add column closed_at integer not null default 0',
+    "alter table companies add column etag text not null default ''",
+    'alter table applications add column confirmed integer not null default 0',
+  ]) {
     try { d.exec(sql) } catch { /* already there */ }
   }
   store.jobHuntDb = d

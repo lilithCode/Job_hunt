@@ -35,10 +35,11 @@ export const DEFAULT_SETTINGS: Settings = {
   search: {
     roles: ['software', 'fullstack', 'frontend'],
     keywords: [],
-    within: 1440,
+    within: 60,
     levels: ['intern', 'junior', 'mid'],
     maxYears: 2,
     remoteOnly: true,
     includeClosedRegions: true,
+    onsiteCities: [],
   },
 }

@@ -1,7 +1,9 @@
 'use client'
+import { ChevronDown, Plus, Upload as UploadIcon, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Doc, Profile } from '@/lib/types'
 import { call, useApi } from '../api'
+import { Heading, Loading, Notice, oops } from '../ui'
 
 type Data = { profile: Profile; docs: Doc[]; countries: string[] }
 type Text = { [K in keyof Profile]: Profile[K] extends string ? K : never }[keyof Profile]
@@ -32,7 +34,7 @@ export default function ProfilePage() {
     return () => removeEventListener('beforeunload', warn)
   }, [state])
 
-  if (!p || !data) return <p className="py-20 text-soft" role="status">{error || 'Loading...'}</p>
+  if (!p || !data) return <Loading title="Profile" error={error} />
   const set = <K extends keyof Profile>(k: K, v: Profile[K]) => setP({ ...p, [k]: v })
   const text = (k: Text, label: string, more: { hint?: string; type?: string; placeholder?: string; wide?: boolean } = {}) => (
     <Line key={k} label={label} {...more} value={p[k] as string} set={(v) => set(k, v as never)} />
@@ -42,20 +44,17 @@ export default function ProfilePage() {
 
   return (
     <>
-      <div className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-4 bg-paper px-4 pt-10 pb-3 sm:-mx-6 sm:px-6">
-        <h1 className="text-3xl font-semibold">Profile</h1>
-        <p role="status" className="text-soft">{state === 'saved' ? 'All changes saved' : state ? 'Saving...' : ''}</p>
-      </div>
-      <p className="max-w-prose text-soft">Every application is filled from this page. Changes save by themselves.</p>
-      {note && <p role="alert" className="mt-4 rounded-xl bg-wait-wash px-5 py-3 text-wait">{note}</p>}
-      {blanks.length > 0 && <p className="mt-4 max-w-prose rounded-xl bg-wait-wash px-5 py-3 text-wait">Still blank: {blanks.join(', ')}. Many forms ask for these, so filling them in means fewer jobs stop to ask you.</p>}
+      <Heading title="Profile" about="Your details for job applications." />
+      {state && <p role="status" className={`pill fixed top-4 left-1/2 z-40 -translate-x-1/2 ${state === 'saved' ? 'bg-sent-wash text-sent' : 'bg-info-wash text-info'}`}>{state === 'saved' ? 'Saved' : 'Saving…'}</p>}
+      {note && <Notice>{note}</Notice>}
+      {blanks.length > 0 && <Notice>Still blank: {blanks.join(', ')}. Many forms ask for these, so filling them in means fewer jobs stop to ask you.</Notice>}
 
-      <Part title="Resume" about="The one marked as used is attached to every application.">
-        {resumes.map((d) => <DocRow key={d.id} d={d} load={load} say={setNote} />)}
-        <Upload kind="resume" label={resumes.length ? 'Upload another resume' : 'Upload your resume'} accept=".pdf,.doc,.docx" load={load} say={setNote} />
+      <Part title="Resume" about="Used for your applications." initialOpen>
+        {resumes.map((d) => <DocRow key={d.id} d={d} load={load} />)}
+        <Upload kind="resume" label={resumes.length ? 'Upload another resume' : 'Upload your resume'} accept=".pdf,.doc,.docx" load={load} />
       </Part>
 
-      <Part title="About you">
+      <Part title="About you" initialOpen>
         <Grid>{text('firstName', 'First name')}{text('lastName', 'Last name')}{text('preferredName', 'Name you go by', { hint: 'Leave blank to use your first name' })}{text('email', 'Email', { type: 'email' })}
           <div className="grid grid-cols-[5.5rem_1fr] gap-3">{text('phoneCode', 'Code', { placeholder: '+92' })}{text('phone', 'Phone', { type: 'tel' })}</div>
           {text('yearsExperience', 'Years of work experience', { placeholder: '1' })}</Grid>
@@ -90,8 +89,8 @@ export default function ProfilePage() {
       <Part title="Education"><Rows label="school" list={p.education} set={(v) => set('education', v)} blank={{ school: '', degree: '', field: '', start: '', end: '' }} fields={[['school', 'School'], ['degree', 'Degree'], ['field', 'Subject'], ['start', 'From'], ['end', 'To']]} /></Part>
 
       <Part title="Certificates">
-        {certs.map((d) => <DocRow key={d.id} d={d} load={load} say={setNote} />)}
-        <Upload kind="certificate" label="Add a certificate" accept=".pdf,.png,.jpg,.jpeg,.webp" load={load} say={setNote} />
+        {certs.map((d) => <DocRow key={d.id} d={d} load={load} />)}
+        <Upload kind="certificate" label="Add a certificate" accept=".pdf,.png,.jpg,.jpeg,.webp" load={load} />
       </Part>
 
       <Part title="Cover letter" about="Used when a form has a box for one. The words in { } are filled in for each job.">
@@ -105,17 +104,26 @@ export default function ProfilePage() {
   )
 }
 
-const Part = ({ title, about, children }: { title: string; about?: string; children: ReactNode }) => (
-  <section className="mt-8 grid gap-5 rounded-xl bg-sheet p-5 sm:p-7"><div><h2 className="text-xl font-semibold">{title}</h2>{about && <p className="max-w-prose text-soft">{about}</p>}</div>{children}</section>
-)
-const Grid = ({ children }: { children: ReactNode }) => <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">{children}</div>
+function Part({ title, about, children, initialOpen = false }: { title: string; about?: string; children: ReactNode; initialOpen?: boolean }) {
+  const [open, setOpen] = useState(initialOpen)
+  return (
+    <section className="surface mt-2.5 overflow-hidden">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-13 w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors hover:bg-ink/3 @2xl:px-5">
+        <span><span className="block font-semibold">{title}</span>{about && <span className="block text-[13px] font-normal text-soft">{about}</span>}</span>
+        <ChevronDown className={`size-4 shrink-0 text-soft transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+      </button>
+      {open && <div className="grid gap-5 border-t border-line px-4 py-5 @2xl:px-5">{children}</div>}
+    </section>
+  )
+}
+const Grid = ({ children }: { children: ReactNode }) => <div className="grid gap-x-6 gap-y-4 @2xl:grid-cols-2">{children}</div>
 
 function Line({ label, hint, value, set, type = 'text', placeholder }: { label: string; hint?: string; value: string; set: (v: string) => void; type?: string; placeholder?: string }) {
-  return <label className="block min-w-0"><span className="text-sm text-soft">{label}</span><input className="line" type={type} value={value} placeholder={placeholder} onChange={(e) => set(e.target.value)} />{hint && <span className="text-sm text-soft">{hint}</span>}</label>
+  return <label className="block min-w-0"><span className="text-[13px] text-soft">{label}</span><input className="line" type={type} value={value} placeholder={placeholder} onChange={(e) => set(e.target.value)} />{hint && <span className="text-[13px] text-soft">{hint}</span>}</label>
 }
-const Area = ({ label, value, set }: { label: string; value: string; set: (v: string) => void }) => <label className="block"><span className="text-sm text-soft">{label}</span><textarea className="line mt-1" value={value} onChange={(e) => set(e.target.value)} /></label>
+const Area = ({ label, value, set }: { label: string; value: string; set: (v: string) => void }) => <label className="block"><span className="text-[13px] text-soft">{label}</span><textarea className="line mt-1" value={value} onChange={(e) => set(e.target.value)} /></label>
 const Pick = ({ label, value, set, options, names }: { label: string; value: string; set: (v: string) => void; options: string[]; names?: Record<string, string> }) => (
-  <label className="block"><span className="text-sm text-soft">{label}</span><select className="line" value={value} onChange={(e) => set(e.target.value)}><option value="">Not set</option>{options.map((o) => <option key={o} value={o}>{names?.[o] || o}</option>)}</select></label>
+  <label className="block"><span className="text-[13px] text-soft">{label}</span><select className="line" value={value} onChange={(e) => set(e.target.value)}><option value="">Not set</option>{options.map((o) => <option key={o} value={o}>{names?.[o] || o}</option>)}</select></label>
 )
 
 function Tags({ label, hint, value, set, options }: { label: string; hint?: string; value: string[]; set: (v: string[]) => void; options?: string[] }) {
@@ -123,13 +131,13 @@ function Tags({ label, hint, value, set, options }: { label: string; hint?: stri
   const add = (w: string) => { const t = w.trim(); if (t && !value.includes(t)) set([...value, t]); setWord('') }
   return (
     <div role="group" aria-label={label}>
-      <p className="text-sm text-soft">{label}</p>
+      <p className="text-[13px] text-soft">{label}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        {value.map((v) => <button key={v} type="button" className="chip min-h-9! bg-paper!" onClick={() => set(value.filter((x) => x !== v))} aria-label={`Remove ${v}`}>{v} <span aria-hidden className="text-soft">×</span></button>)}
+        {value.map((v) => <button key={v} type="button" className="chip" onClick={() => set(value.filter((x) => x !== v))} aria-label={`Remove ${v}`}>{v}<X className="size-3.5 text-soft" aria-hidden /></button>)}
         {options ? <select className="line w-44!" aria-label={`Add to ${label}`} value="" onChange={(e) => add(e.target.value)}><option value="">Add a country</option>{options.filter((o) => !value.includes(o)).map((o) => <option key={o}>{o}</option>)}</select>
           : <input className="line w-44!" placeholder="Add, then press Enter" aria-label={`Add to ${label}`} value={word} onChange={(e) => setWord(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(word) } }} onBlur={() => add(word)} />}
       </div>
-      {hint && <p className="mt-2 text-sm text-soft">{hint}</p>}
+      {hint && <p className="mt-2 text-[13px] text-soft">{hint}</p>}
     </div>
   )
 }
@@ -139,57 +147,60 @@ function Rows<T extends Record<string, string>>({ label, list, set, blank, field
     <div className="grid gap-6">
       {list.map((row, i) => (
         <div key={i} className="grid gap-3 border-l-2 border-line pl-4">
-          <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+          <div className="grid gap-x-6 gap-y-3 @2xl:grid-cols-2">
             {fields.map(([k, name]) => {
               const put = (v: string) => set(list.map((r, n) => (n === i ? { ...r, [k]: v } : r)))
-              return k === 'description' ? <div key={k} className="sm:col-span-2"><Area label={name} value={row[k]} set={put} /></div> : <Line key={k} label={name} value={row[k]} set={put} />
+              return k === 'description' ? <div key={k} className="@2xl:col-span-2"><Area label={name} value={row[k]} set={put} /></div> : <Line key={k} label={name} value={row[k]} set={put} />
             })}
           </div>
-          <button type="button" className="btn-text -ml-2 justify-self-start" onClick={() => set(list.filter((_, n) => n !== i))}>Remove this {label}</button>
+          <button type="button" className="btn-text -ml-2.5 justify-self-start" onClick={() => set(list.filter((_, n) => n !== i))}>Remove this {label}</button>
         </div>
       ))}
-      <button type="button" className="btn justify-self-start" onClick={() => set([...list, { ...blank }])}>Add a {label}</button>
+      <button type="button" className="btn justify-self-start" onClick={() => set([...list, { ...blank }])}><Plus className="size-4" aria-hidden />Add a {label}</button>
     </div>
   )
 }
 
-function DocRow({ d, load, say }: { d: Doc; load: () => void; say: (s: string) => void }) {
-  const run = async (f: Promise<unknown>) => { try { await f; load() } catch (e) { say((e as Error).message) } }
+function DocRow({ d, load }: { d: Doc; load: () => void }) {
+  const run = async (f: Promise<unknown>) => { try { await f; load() } catch (e) { oops(e) } }
   const about = [d.issuer, d.issued, d.kind === 'resume' && d.filename].filter(Boolean).join(', ')
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-4">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line pb-4">
       {d.mime.startsWith('image/') && <img src={`/api/documents/${d.id}`} alt="" className="h-12 w-16 rounded object-cover" />}
-      <div className="min-w-0 basis-52 grow"><p className="font-semibold [overflow-wrap:anywhere]">{d.title}</p>{about && <p className="text-soft [overflow-wrap:anywhere]">{about}</p>}</div>
-      {d.kind === 'resume' && (d.is_default ? <span className="rounded-full bg-sent-wash px-3 py-1 text-sm font-semibold text-sent">Used for applications</span> : <button className="btn-text" onClick={() => run(call(`documents/${d.id}`, 'PATCH', { isDefault: true }))}>Use this one</button>)}
-      {d.filename && <a className="btn-text flex items-center" href={`/api/documents/${d.id}`} target="_blank" rel="noreferrer">Open</a>}
-      {d.link && <a className="btn-text flex items-center" href={d.link} target="_blank" rel="noreferrer">Proof</a>}
-      <button className="btn-text" onClick={() => { if (confirm(`Delete "${d.title}"?`)) void run(call(`documents/${d.id}`, 'DELETE')) }}>Delete</button>
+      <div className="min-w-0 grow basis-full sm:basis-52"><p className="font-semibold">{d.title}</p>{about && <p className="text-[13px] text-soft">{about}</p>}</div>
+      {d.kind === 'resume' && !!d.is_default && <span className="pill bg-sent-wash text-sent">Used for applications</span>}
+      <div className="-ml-2.5 flex sm:ml-0">
+        {d.kind === 'resume' && !d.is_default && <button className="btn-text" onClick={() => run(call(`documents/${d.id}`, 'PATCH', { isDefault: true }))}>Use this one</button>}
+        {d.filename && <a className="btn-text" href={`/api/documents/${d.id}`} target="_blank" rel="noreferrer">Open</a>}
+        {d.link && <a className="btn-text" href={d.link} target="_blank" rel="noreferrer">Proof</a>}
+        <button className="btn-text" onClick={() => { if (confirm(`Delete "${d.title}"?`)) void run(call(`documents/${d.id}`, 'DELETE')) }}>Delete</button>
+      </div>
     </div>
   )
 }
 
-function Upload({ kind, label, accept, load, say }: { kind: Doc['kind']; label: string; accept: string; load: () => void; say: (s: string) => void }) {
+function Upload({ kind, label, accept, load }: { kind: Doc['kind']; label: string; accept: string; load: () => void }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   async function send(form: FormData) {
     setBusy(true)
     form.set('kind', kind)
-    try { await call('documents', 'POST', form); say(''); setOpen(false); load() } catch (e) { say((e as Error).message) } finally { setBusy(false) }
+    try { await call('documents', 'POST', form); setOpen(false); load() } catch (e) { oops(e) } finally { setBusy(false) }
   }
   if (kind === 'resume') {
     return (
-      <label className="btn relative justify-self-start has-focus-visible:outline-3 has-focus-visible:outline-fresh">{busy ? 'Uploading...' : label}
+      <label className="btn relative justify-self-start has-focus-visible:outline-2 has-focus-visible:outline-fresh"><UploadIcon className="size-4" aria-hidden />{busy ? 'Uploading...' : label}
         <input type="file" accept={accept} className="absolute inset-0 cursor-pointer opacity-0" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; const d = new FormData(); d.set('file', f); void send(d); e.target.value = '' }} />
       </label>
     )
   }
-  if (!open) return <button className="btn justify-self-start" onClick={() => setOpen(true)}>{label}</button>
+  if (!open) return <button className="btn justify-self-start" onClick={() => setOpen(true)}><Plus className="size-4" aria-hidden />{label}</button>
   return (
-    <form className="grid gap-5 rounded-lg bg-paper p-5" onSubmit={(e) => { e.preventDefault(); void send(new FormData(e.currentTarget)) }}>
+    <form className="grid gap-5 rounded-xl bg-paper p-4" onSubmit={(e) => { e.preventDefault(); void send(new FormData(e.currentTarget)) }}>
       <Grid>
-        {([['title', 'Certificate name'], ['issuer', 'Given by'], ['issued', 'Date'], ['link', 'Link to proof']] as const).map(([k, l]) => <label key={k} className="block"><span className="text-sm text-soft">{l}</span><input name={k} className="line" type={k === 'link' ? 'url' : 'text'} required={k === 'title'} /></label>)}
+        {([['title', 'Certificate name'], ['issuer', 'Given by'], ['issued', 'Date'], ['link', 'Link to proof']] as const).map(([k, l]) => <label key={k} className="block"><span className="text-[13px] text-soft">{l}</span><input name={k} className="line" type={k === 'link' ? 'url' : 'text'} required={k === 'title'} /></label>)}
       </Grid>
-      <input type="file" name="file" accept={accept} aria-label="Certificate file" className="file:btn file:mr-4" />
+      <input type="file" name="file" accept={accept} aria-label="Certificate file" className="max-w-full text-[13px] file:mr-3 file:rounded-lg file:border-0 file:bg-cta file:px-3 file:py-2 file:font-semibold file:text-cta-ink" />
       <div className="flex gap-2"><button className="btn btn-main" disabled={busy}>{busy ? 'Saving...' : 'Save certificate'}</button><button type="button" className="btn" onClick={() => setOpen(false)}>Cancel</button></div>
     </form>
   )

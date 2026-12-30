@@ -3,7 +3,6 @@ import type { RawJob, Settings } from '../types.ts'
 import { boardsIn, parseAtsUrl } from '../ats.ts'
 import { ROLES } from '../roles.ts'
 import { decode, htmlToText } from '../text.ts'
-import { getProfile } from '../db.ts'
 import { getJson, getText, sleep } from './http.ts'
 
 export type Found = { jobs: RawJob[]; boards?: { ats: string; slug: string }[] }
@@ -13,6 +12,8 @@ export type Feed = {
   home: string
   // shortest wait between reads, in minutes. Some sites ask for this in their terms
   every: number
+  // Some providers' limits or cache windows require failed reads to wait the normal interval.
+  retryEvery?: number
   fetch: (s: Settings) => Promise<Found>
 }
 
@@ -22,7 +23,7 @@ const money = (min?: number, max?: number, cur = 'USD', per = '') =>
   min || max ? `${cur} ${[min, max].filter(Boolean).map((n) => Number(n).toLocaleString('en')).join(' to ')}${per ? ` ${per}` : ''}` : ''
 
 const remoteok: Feed = {
-  id: 'remoteok', label: 'Remote OK', home: 'https://remoteok.com', every: 30,
+  id: 'remoteok', label: 'Remote OK', home: 'https://remoteok.com', every: 15,
   fetch: async () => {
     const rows = (await getJson<Any[]>('https://remoteok.com/api')).filter((r) => r.position)
     return { jobs: rows.map((r) => ({
@@ -33,7 +34,7 @@ const remoteok: Feed = {
 }
 
 const remotive: Feed = {
-  id: 'remotive', label: 'Remotive', home: 'https://remotive.com', every: 360,
+  id: 'remotive', label: 'Remotive', home: 'https://remotive.com', every: 360, retryEvery: 360,
   fetch: async () => {
     const { jobs } = await getJson<{ jobs: Any[] }>('https://remotive.com/api/remote-jobs')
     return { jobs: jobs.map((r) => ({
@@ -67,25 +68,32 @@ const arbeitnow: Feed = {
 }
 
 const himalayas: Feed = {
-  id: 'himalayas', label: 'Himalayas', home: 'https://himalayas.app', every: 30,
-  fetch: async (s) => {
+  id: 'himalayas', label: 'Himalayas', home: 'https://himalayas.app', every: 60, retryEvery: 60,
+  fetch: async () => {
     const base = 'https://himalayas.app/jobs/api'
-    const words = [...ROLES.filter((r) => s.search.roles.includes(r.id)).map((r) => r.query), ...s.search.keywords]
-    // jobs open to this person's country, plus every remote job when other countries are shown. Two pages each
-    const country = getProfile().country
-    const wheres = [country ? `&country=${encodeURIComponent(country)}` : '&worldwide=true', ...(s.search.includeClosedRegions ? [''] : [])]
-    const urls = [`${base}?limit=20`, ...words.flatMap((q) => wheres.flatMap((w) => [1, 2].map((n) => `${base}/search?sort=recent&q=${encodeURIComponent(q)}${w}&page=${n}`)))]
     const rows: Any[] = []
-    for (const u of urls) {
-      rows.push(...((await getJson<{ jobs?: Any[] }>(u)).jobs || []))
+    let cursor = ''
+    // Read at most the 100 newest feed entries. Search filters are applied locally.
+    for (let page = 0; page < 5; page++) {
+      const u = new URL(base)
+      u.searchParams.set('limit', '20')
+      if (cursor) u.searchParams.set('cursor', cursor)
+      const result = await getJson<{ jobs?: Any[]; nextCursor?: string }>(u.toString())
+      rows.push(...(result.jobs || []))
+      if (!result.nextCursor || !result.jobs?.length) break
+      cursor = result.nextCursor
       await sleep(300)
     }
-    return { jobs: rows.map((r) => ({
-      source: 'himalayas', sourceId: r.guid, title: r.title, company: r.companyName,
-      location: r.locationRestrictions?.length ? r.locationRestrictions.map((x: any) => x.name || x).join(', ') : 'Worldwide',
-      remote: true, url: r.applicationLink || r.guid, description: htmlToText(r.description || r.excerpt || ''),
-      salary: money(r.minSalary, r.maxSalary, r.currency, r.salaryPeriod), postedAt: r.pubDate * 1000,
-    })) }
+    return { jobs: rows.map((r) => {
+      const apply = parseAtsUrl(r.applicationLink || '')
+      return {
+        source: 'himalayas', sourceId: String(r.guid || r.applicationLink), title: r.title, company: r.companyName,
+        location: r.locationRestrictions?.length ? r.locationRestrictions.map((x: any) => x.name || x).join(', ') : 'Worldwide',
+        remote: true, url: r.guid || r.applicationLink, applyUrl: r.applicationLink || apply?.applyUrl, ats: apply?.ats,
+        description: htmlToText(r.description || r.excerpt || ''),
+        salary: money(r.minSalary, r.maxSalary, r.currency, r.salaryPeriod), postedAt: r.pubDate * 1000,
+      }
+    }) }
   },
 }
 
@@ -135,15 +143,16 @@ const hn: Feed = {
 
 // LinkedIn, Indeed and Glassdoor posts through a search API. The free plan allows about 200 reads a month
 const jsearch: Feed = {
-  id: 'jsearch', label: 'LinkedIn and Indeed', home: 'https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch', every: 240,
+  id: 'jsearch', label: 'JSearch (Google Jobs)', home: 'https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch', every: 240, retryEvery: 240,
   fetch: async (s) => {
     if (!s.rapidApiKey) return { jobs: [] }
     const words = [...ROLES.filter((r) => s.search.roles.includes(r.id)).map((r) => r.query), ...s.search.keywords]
     // one role per read to stay inside the free plan, moving to the next role each time
     const query = words[Math.floor(Date.now() / (240 * 60_000)) % Math.max(1, words.length)] || 'software engineer'
-    const u = `https://jsearch.p.rapidapi.com/search?query=${encodeURIComponent(query + ' remote')}&page=1&num_pages=1&date_posted=3days&work_from_home=true`
-    const { data } = await getJson<{ data: Any[] }>(u, { 'x-rapidapi-key': s.rapidApiKey, 'x-rapidapi-host': 'jsearch.p.rapidapi.com' })
-    return { jobs: (data || []).map((r) => {
+    const u = `https://jsearch.p.rapidapi.com/search-v2?query=${encodeURIComponent(query + ' remote')}&num_pages=1&date_posted=today&work_from_home=true`
+    const { data } = await getJson<{ data: Any[] | { jobs?: Any[] } }>(u, { 'x-rapidapi-key': s.rapidApiKey, 'x-rapidapi-host': 'jsearch.p.rapidapi.com' })
+    const rows = Array.isArray(data) ? data : data?.jobs || []
+    return { jobs: rows.map((r) => {
       const links: string[] = [r.job_apply_link, ...(r.apply_options || []).map((o: Any) => o.apply_link)].filter(Boolean)
       const ats = links.map(parseAtsUrl).find(Boolean)
       return {
@@ -151,7 +160,7 @@ const jsearch: Feed = {
         location: [r.job_is_remote ? 'Remote' : '', r.job_city, r.job_country].filter(Boolean).join(', '), remote: !!r.job_is_remote,
         url: r.job_apply_link, applyUrl: ats?.applyUrl, ats: ats?.ats, description: htmlToText(r.job_description || ''),
         salary: money(r.job_min_salary, r.job_max_salary, r.job_salary_currency || '', r.job_salary_period || ''),
-        postedAt: r.job_posted_at_timestamp ? r.job_posted_at_timestamp * 1000 : Date.now(),
+        postedAt: r.job_posted_at_timestamp ? r.job_posted_at_timestamp * 1000 : Date.parse(r.job_posted_at_datetime_utc || ''),
       }
     }) }
   },

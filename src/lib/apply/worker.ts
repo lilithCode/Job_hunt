@@ -7,13 +7,14 @@ import { spawn } from 'node:child_process'
 import { appliedToday, setApp, UNDO_MS } from '../queue.ts'
 import { saveDetails } from '../sources/index.ts'
 import { FEEDS } from '../sources/feeds.ts'
+import { sourceLabel } from '../source-label.ts'
 import { getGreenhouseJob } from '../sources/boards.ts'
 import { HttpError } from '../sources/http.ts'
 import type { Application, Field, Job } from '../types.ts'
 import { cleanLabel, questionKey, resolve, type Ctx, type Saved } from './answers.ts'
-import { closeHidden, hiddenBrowser, openWindow } from './browser.ts'
+import { closeHidden, closeWindow, hiddenBrowser, openWindow } from './browser.ts'
 import { findCompanyPost } from './find.ts'
-import { fillForm, findForm, highlight, isDone, submitForm, type Files } from './form.ts'
+import { fillForm, findForm, highlight, isDone, settle, submitForm, type Files } from './form.ts'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -53,6 +54,7 @@ const REASONS = {
   puzzle: 'The site showed a captcha. Open the form and finish it yourself.',
   code: 'The site emailed you a code to prove it is you. Open the form and enter it.',
   no_button: 'The form is filled but has no submit button we recognise.',
+  covered: 'The Submit button could not be clicked, so nothing was sent. Open the form and finish it yourself.',
   unconfirmed: 'The form was sent but the site showed no confirmation. Check your email before sending it again.',
 }
 
@@ -75,13 +77,14 @@ export async function applyOnce(app: Application, job: Job) {
     const frame = await findForm(page)
     if (frame === 'closed') return closeJob(app, job)
     if (!frame) return setApp(app.id, { status: 'needs_you', reason: 'No application form was found on the page.', shot: await shoot(page, app.id) })
+    await settle(page)
     const { missing, sent } = await fillForm(frame, ctx, files)
     if (missing.length) return setApp(app.id, { status: 'needs_answers', reason: '', missing: JSON.stringify(missing) })
     // from here on a crash must not cause a second application
     setApp(app.id, { step: 'sending', sent: JSON.stringify(sent) })
     const result = await submitForm(page, frame)
     const shot = await shoot(page, app.id)
-    if (result === 'applied') return setApp(app.id, { status: 'applied', reason: '', step: '', shot, applied_at: Date.now() })
+    if (result === 'applied') return setApp(app.id, { status: 'applied', reason: '', step: '', shot, applied_at: Date.now(), confirmed: 1 })
     const reason = typeof result === 'string' ? REASONS[result] : `The form was not accepted: ${result.errors.join('. ')}`
     setApp(app.id, { status: 'needs_you', step: result === 'unconfirmed' ? 'unconfirmed' : '', reason, shot })
   } catch (e) {
@@ -107,7 +110,7 @@ export async function viaCompany(app: Application, job: Job) {
 }
 
 function closeJob(app: Application, job: Job) {
-  run('update jobs set closed = 1 where id = ?', job.id)
+  run('update jobs set closed = 1, closed_at = case when closed_at = 0 then ? else closed_at end where id = ?', Date.now(), job.id)
   setApp(app.id, { status: 'skipped', reason: 'This job is closed.' })
 }
 
@@ -131,6 +134,20 @@ function takeNext(): { app: Application; job: Job } | null {
 
 // The window where the person finishes a job. Every page gets a small "Fill my details" button
 const pageApp = new WeakMap<Page, number>()
+const pageWatch = new WeakMap<Page, ReturnType<typeof setInterval>>()
+
+async function stopPageAutomation(page: Page) {
+  const watch = pageWatch.get(page)
+  if (watch) clearInterval(watch)
+  pageWatch.delete(page)
+  pageApp.delete(page)
+  await Promise.all(page.frames().map((frame) => frame.evaluate(() => {
+    delete (window as Window & { __jobHunt?: unknown }).__jobHunt
+    if (window.top === window) document.querySelector('job-hunt-helper')?.remove()
+  }).catch(() => {})))
+}
+
+const HUMAN_CHECK = 'The site asked for human verification. Job Hunt stopped interacting with this form. Complete the check and submit it yourself, then mark it as submitted in Applications.'
 
 const HELPER = (name: string) => `(() => {
   const call = window['${name}']; delete window['${name}']
@@ -139,9 +156,12 @@ const HELPER = (name: string) => `(() => {
     if (document.querySelector('job-hunt-helper')) return
     const host = document.createElement('job-hunt-helper'), root = host.attachShadow({ mode: 'closed' })
     host.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483647'
-    root.innerHTML = '<style>div{display:flex;gap:8px;padding:8px;border-radius:14px;background:#2b1838;font:500 14px system-ui;box-shadow:0 6px 24px #2b183866}button{border:0;border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer;color:#fff;background:#d6246e}button+button{background:#ffffff24}</style><div><button>Fill my details</button><button>Mark as applied</button></div>'
+    root.innerHTML = '<style>.box{display:grid;gap:7px;max-width:min(460px,calc(100vw - 40px));padding:10px;border-radius:12px;background:#17263a;color:#fff;font:500 13px/1.4 system-ui;box-shadow:0 6px 24px #17263a44}.info{overflow-wrap:anywhere;color:#e1e8f1}.actions{display:flex;flex-wrap:wrap;gap:8px}button{border:0;border-radius:8px;padding:9px 12px;font:600 13px system-ui;cursor:pointer;color:#fff;background:#2864c5}button+button{background:#ffffff24}</style><div class="box"><p class="info"></p><div class="actions"><button>Fill my details</button><button>Mark as applied</button></div></div>'
+    const info = root.querySelector('.info')
     const [fill, done] = root.querySelectorAll('button')
-    fill.onclick = async (e) => { if (!e.isTrusted) return; fill.textContent = 'Filling...'; fill.textContent = await call('fill') }
+    void call('info').then((job) => { if (job) info.textContent = job.title + ' · ' + job.company + ' · Posted ' + new Date(job.postedAt).toLocaleString() + ' · Source: ' + job.source })
+    // clicks go through the box while it fills, or it can cover an answer list
+    fill.onclick = async (e) => { if (!e.isTrusted) return; host.style.pointerEvents = 'none'; fill.textContent = 'Filling...'; fill.textContent = await call('fill'); host.style.pointerEvents = '' }
     done.onclick = async (e) => { if (!e.isTrusted) return; done.textContent = await call('done') }
     document.documentElement.append(host)
   }
@@ -149,20 +169,46 @@ const HELPER = (name: string) => `(() => {
 })()`
 
 async function fillPage(page: Page, id: number) {
+  if (await botCheck(page)) {
+    await stopPageAutomation(page)
+    setApp(id, { status: 'needs_you', reason: HUMAN_CHECK, step: '' })
+    return 'Human check detected. Job Hunt stopped. Finish it and submit the form yourself.'
+  }
   const app = get<Application>('select * from applications where id = ?', id)!, job = get<Job>('select * from jobs where id = ?', app.job_id)!
   const frame = await findForm(page, 3000)
   if (!frame || frame === 'closed') return 'No form on this page'
+  await settle(page)
   const { missing, sent } = await fillForm(frame, contextFor(job), { resume: resumeFile() }, true)
+  if (await botCheck(page)) {
+    await stopPageAutomation(page)
+    setApp(id, { status: 'needs_you', reason: HUMAN_CHECK, sent: JSON.stringify(sent), missing: '[]', step: '' })
+    return 'Filled what I could, then stopped. Finish the human check and submit the form yourself.'
+  }
   await highlight(frame, missing, job.company)
-  setApp(id, { sent: JSON.stringify(sent) })
-  return missing.length ? `Filled. ${missing.length} left for you` : 'Filled. Check it and submit'
+  if (missing.length) {
+    await stopPageAutomation(page)
+    setApp(id, { status: 'needs_answers', reason: '', missing: JSON.stringify(missing), sent: JSON.stringify(sent), step: '' })
+    return `${missing.length} question${missing.length === 1 ? '' : 's'} saved. Job Hunt stopped interacting. Answer on the Questions page, then reopen the form.`
+  }
+  await stopPageAutomation(page)
+  setApp(id, { status: 'needs_you', reason: 'Filled once. Job Hunt stopped interacting with this form. Review the fields, complete any human check, submit it yourself, then mark it as submitted in Applications.', sent: JSON.stringify(sent), missing: '[]', step: '' })
+  return 'Filled once. Job Hunt stopped interacting. Review, complete any human check, and submit it yourself.'
 }
 
 // Cloudflare's "Just a moment" page, which a browser run by an app can't get past
 async function botCheck(page: Page) {
   const title = await page.title().catch(() => '')
   const text = await page.locator('body').innerText({ timeout: 3000 }).catch(() => '')
-  return /^(just a moment|attention required)/i.test(title) || /performing security verification|checking if the site connection is secure|checking your browser/i.test(text.slice(0, 2000))
+  const frames = await Promise.all(page.frames().filter((frame) => /hcaptcha|recaptcha|turnstile|challenges\.cloudflare/i.test(frame.url())).map(async (frame) => {
+    const element = await frame.frameElement().catch(() => null)
+    const box = await element?.boundingBox().catch(() => null)
+    return !!box && box.width > 200 && box.height > 200 && box.y < 900 && box.y + box.height > 0
+  }))
+  const challenge = await page.locator('iframe[src*="challenges.cloudflare.com"],iframe[src*="recaptcha"],iframe[src*="hcaptcha"],iframe[src*="turnstile"]').evaluateAll((els) => els.some((el) => {
+    const r = el.getBoundingClientRect(), s = getComputedStyle(el)
+    return s.visibility !== 'hidden' && s.display !== 'none' && r.width > 200 && r.height > 200 && r.top < innerHeight && r.bottom > 0
+  })).catch(() => false)
+  return frames.some(Boolean) || challenge || /^(just a moment|attention required)/i.test(title) || /performing security verification|checking if the site connection is secure|checking your browser|verify (?:that )?you are human|human verification|complete the security check|select (?:all|every) .{0,80}(?:image|picture|tile)/i.test(text.slice(0, 3000))
 }
 
 // the person's everyday browser, where these checks pass as normal
@@ -173,7 +219,10 @@ export function openInBrowser(url: string) {
   spawn(cmd, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref()
 }
 
-const finish = (id: number) => setApp(id, { status: 'applied', reason: '', step: '', missing: '[]', applied_at: Date.now() })
+const finish = (id: number, confirmed = false) => setApp(id, {
+  status: 'applied', reason: confirmed ? '' : 'Marked submitted by you; the hiring site confirmation was not verified.',
+  step: '', missing: '[]', applied_at: Date.now(), confirmed: confirmed ? 1 : 0,
+})
 
 export async function assist(app: Application, job: Job) {
   const name = `jh${crypto.randomUUID().replaceAll('-', '')}`
@@ -181,7 +230,11 @@ export async function assist(app: Application, job: Job) {
     await w.exposeBinding(name, async ({ page }, what: string) => {
       const id = pageApp.get(page)
       if (!id || isOffLimits(page.url())) return 'Not available here'
-      if (what === 'done') { finish(id); return 'Marked as applied' }
+      if (what === 'info') {
+        const job = get<Job>('select j.* from applications a join jobs j on j.id = a.job_id where a.id = ?', id)
+        return job ? { title: job.title, company: job.company, postedAt: job.posted_at, source: sourceLabel(job.source, job.publisher) } : null
+      }
+      if (what === 'done') { finish(id); return 'Marked as submitted' }
       return fillPage(page, id).catch(() => 'Could not fill this page')
     })
     await w.addInitScript(HELPER(name))
@@ -193,17 +246,32 @@ export async function assist(app: Application, job: Job) {
   const link = job.apply_url || job.url
   await page.goto(link, { waitUntil: 'domcontentloaded', timeout: 45_000 })
   if (await botCheck(page)) {
-    await page.close()
+    await closeWindow()
     openInBrowser(link)
-    return setApp(app.id, { reason: 'This site checks for bots, so it opened in your normal browser. Mark it as applied after you send it.' })
+    return setApp(app.id, { reason: 'The site asked for human verification, so it opened in your normal browser. Finish it there, then mark the application as submitted here.' })
   }
   await page.bringToFront()
-  if (job.ats) await fillPage(page, app.id).catch(() => {})
-  // notice when the person has sent it
+  // The person presses the helper once; filling here as well caused some controlled fields to duplicate values.
+  let checking = false
   const watch = setInterval(async () => {
     if (page.isClosed()) return clearInterval(watch)
-    if (await isDone(page).catch(() => false)) { clearInterval(watch); finish(app.id) }
+    if (checking) return
+    checking = true
+    try {
+      if (await botCheck(page)) {
+        clearInterval(watch)
+        pageWatch.delete(page)
+        await closeWindow()
+        openInBrowser(link)
+        setApp(app.id, { reason: 'The site asked for human verification, so it opened in your normal browser. Finish it there, then mark the application as submitted here.' })
+      } else if (await isDone(page).catch(() => false)) {
+        clearInterval(watch)
+        pageWatch.delete(page)
+        finish(app.id, true)
+      }
+    } finally { checking = false }
   }, 1500)
+  pageWatch.set(page, watch)
 }
 
 const store = globalThis as unknown as { jobHuntWorker?: boolean }
@@ -214,8 +282,9 @@ export function startWorker() {
   // left over from the last time the app was closed
   run(`update applications set status = 'needs_you', step = 'unconfirmed', reason = ? where status = 'running' and step = 'sending'`, REASONS.unconfirmed)
   run(`update applications set status = 'queued', step = '' where status = 'running'`)
-  // job board posts an older version queued but could never send go back to the Jobs page
-  run(`delete from applications where status = 'needs_you' and (reason like '%blocks automatic tools%' or reason like '%can''t send by itself%')`)
+  // Upgrade old blocked-site messages in place. Keep the application history so it can be rechecked.
+  run(`update applications set reason = ? where status = 'needs_you' and (reason like '%blocks automatic tools%' or reason like '%can''t send by itself%')`,
+    'No supported company page was found. Recheck the company page or apply on the job site yourself.')
 
   let active = 0, idleSince = 0
   const tick = async () => {

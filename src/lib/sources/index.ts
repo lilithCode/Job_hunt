@@ -6,16 +6,16 @@ import { dupeKey, htmlToText } from '../text.ts'
 import type { Ats, RawJob } from '../types.ts'
 import { FEEDS } from './feeds.ts'
 import { getGreenhouseJob, READERS } from './boards.ts'
-import { HttpError, sleep } from './http.ts'
+import { HttpError, isTemporaryFailure, sleep } from './http.ts'
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
 const KEEP_DAYS = 45
 // how often each kind of company page is read, and how many at the same time
-const PACE: Record<Ats, { every: number; lanes: number; wait: number }> = {
-  greenhouse: { every: 30, lanes: 5, wait: 0 },
-  lever: { every: 30, lanes: 4, wait: 100 },
-  ashby: { every: 30, lanes: 5, wait: 0 },
+export const PACE: Record<Ats, { every: number; lanes: number; wait: number }> = {
+  greenhouse: { every: 5, lanes: 5, wait: 0 },
+  lever: { every: 5, lanes: 4, wait: 100 },
+  ashby: { every: 5, lanes: 5, wait: 0 },
   workable: { every: 240, lanes: 1, wait: 3000 },
 }
 
@@ -49,10 +49,21 @@ const addCompany = (ats: string, slug: string, name: string, origin: string, mis
   run('insert into companies (ats, slug, name, origin, missing) values (?, ?, ?, ?, ?) on conflict do nothing', ats, slug, name, origin, missing)
 
 async function readFeeds() {
+  // Keep the Himalayas source link separate from a supported employer apply URL.
+  run(`update jobs set url = source_id where source = 'himalayas' and source_id like 'https://himalayas.app/%' and url != source_id`)
   const s = getSettings()
-  const last = new Map(all<{ name: string; checked_at: number }>('select name, checked_at from sources').map((r) => [r.name, r.checked_at]))
+  const last = new Map(all<{ name: string; checked_at: number; error: string }>('select name, checked_at, error from sources').map((r) => [r.name, r]))
   await Promise.all(FEEDS.map(async (f) => {
-    if (s.offSources.includes(f.id) || Date.now() - (last.get(f.id) || 0) < f.every * MINUTE) return
+    const previous = last.get(f.id)
+    // Retry old generic network failures once with the detailed error handling, and JSearch's retired route once with /search-v2.
+    const legacyNetworkFailure = previous?.error === 'Could not be reached. It will be tried again.'
+    const retiredJSearchRoute = f.id === 'jsearch' && previous?.error.includes('answered 404')
+    if (legacyNetworkFailure || retiredJSearchRoute) {
+      run('update sources set checked_at = 0 where name = ?', f.id)
+      if (previous) previous.checked_at = 0
+    }
+    const waitMinutes = previous?.error && isTemporaryFailure(previous.error) ? (f.retryEvery ?? Math.min(f.every, 15)) : f.every
+    if (s.offSources.includes(f.id) || Date.now() - (previous?.checked_at || 0) < waitMinutes * MINUTE) return
     if (f.id === 'jsearch' && !s.rapidApiKey) return
     try {
       const { jobs, boards } = await f.fetch(s)
@@ -60,31 +71,34 @@ async function readFeeds() {
       for (const b of boards || []) addCompany(b.ats, b.slug, b.slug, 'found')
       mark(f.id, jobs.length)
     } catch (e) {
-      mark(f.id, 0, e instanceof HttpError ? e.message : 'Could not be reached. It will be tried again.')
+      mark(f.id, 0, e instanceof HttpError ? e.message : e instanceof Error ? e.message : 'Temporary network failure; it will be retried.')
     }
   }))
 }
 
-type Company = { ats: Ats; slug: string; name: string; origin: string }
+type Company = { ats: Ats; slug: string; name: string; origin: string; etag?: string }
 
 async function readBoard(c: Company) {
   try {
-    const { name, jobs } = await READERS[c.ats](c.slug, c.name)
+    const { name, jobs, etag, same } = await READERS[c.ats](c.slug, c.name, c.etag)
+    if (same) {
+      run('update companies set checked_at = ? where ats = ? and slug = ?', Date.now(), c.ats, c.slug)
+      return
+    }
     saveJobs(jobs)
-    run('update companies set checked_at = ?, missing = 0, name = ? where ats = ? and slug = ?', Date.now(), name || c.name, c.ats, c.slug)
     // a job that left the company page is closed
     if (jobs.length) {
       const live = new Set(jobs.map((j) => j.sourceId))
       for (const j of all<{ id: number; source_id: string }>(`select id, source_id from jobs where source = ? and closed = 0 and source_id like ? || '/%'`, c.ats, c.slug)) {
-        if (!live.has(j.source_id)) run('update jobs set closed = 1 where id = ?', j.id)
+        if (!live.has(j.source_id)) run('update jobs set closed = 1, closed_at = ? where id = ? and closed = 0', Date.now(), j.id)
       }
     }
-    return jobs.length
+    // saved last, so a read that stopped halfway is done again in full
+    run('update companies set checked_at = ?, missing = 0, name = ?, etag = ? where ats = ? and slug = ?', Date.now(), name || c.name, etag || '', c.ats, c.slug)
   } catch (e) {
     if (e instanceof HttpError && e.status === 404) run('update companies set checked_at = ?, missing = 1 where ats = ? and slug = ?', Date.now(), c.ats, c.slug)
     // too many requests: leave the rest of this site for the next round
     if (e instanceof HttpError && e.status === 429) throw e
-    return 0
   }
 }
 
@@ -94,24 +108,21 @@ async function readBoards() {
     const { every, lanes, wait } = PACE[ats]
     const due = all<Company>('select * from companies where ats = ? and missing = 0 and checked_at < ? order by checked_at', ats, Date.now() - every * MINUTE)
     if (!due.length) return
-    let found = 0, error = ''
+    let error = ''
     await Promise.all(Array.from({ length: lanes }, async () => {
       for (let c = due.shift(); c; c = due.shift()) {
-        try {
-          const n = await readBoard(c)
-          found += n
-        } catch { error = 'Asked us to slow down. The rest will be read next time.'; due.length = 0 }
+        try { await readBoard(c) } catch { error = 'Asked us to slow down. The rest will be read next time.'; due.length = 0 }
         if (wait) await sleep(wait)
       }
     }))
-    mark(ats, found, error)
+    mark(ats, get<{ n: number }>('select count(*) n from jobs where source = ? and closed = 0', ats)!.n, error)
   }))
 }
 
 // reads one company page now, adding it to the list when it is new
 export async function readCompany(ats: Ats, slug: string, name = slug) {
   addCompany(ats, slug, name, 'found')
-  await readBoard({ ats, slug, name, origin: 'found' }).catch(() => 0)
+  await readBoard({ ats, slug, name, origin: 'found' }).catch(() => {})
 }
 
 const LEGAL = /^(inc|llc|ltd|limited|gmbh|corp|corporation|co|sa|plc|bv|ag|pty|group|technologies|technology|labs?|io|hq)$/
@@ -185,8 +196,8 @@ export function refresh(force = false): Promise<void> {
     checkLevels()
     const known = get<{ n: number }>(`select count(*) n from companies where origin = 'list'`)!.n
     if (known < companies.length) transaction(() => { for (const [ats, slug, name] of companies) addCompany(ats, slug, name, 'list') })
-    // a manual refresh may read company pages again after 5 minutes instead of 30
-    if (force) run(`update companies set checked_at = 0 where ats != 'workable' and checked_at < ?`, Date.now() - 5 * MINUTE)
+    // a manual refresh may read company pages again after 1 minute instead of 5
+    if (force) run(`update companies set checked_at = 0 where ats != 'workable' and checked_at < ?`, Date.now() - MINUTE)
     await Promise.all([readFeeds(), readBoards()])
     // job board posts found on a company's own page become ready to send
     await (await import('../apply/find.ts')).resolveBoardJobs()

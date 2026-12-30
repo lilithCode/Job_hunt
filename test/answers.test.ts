@@ -22,11 +22,21 @@ test('visa and work permit answers follow the country', () => {
     ['Are you authorized to work in the U.S. without sponsorship?', 'No'],
     ['Will you now or in the future require visa sponsorship?', 'Yes'], ['Will you require sponsorship to work in Pakistan?', 'No'],
     ['Do you have the right to work in the country where you currently live?', 'Yes'],
+    ['Are you legally authorized to work in the country in which you are applying?', 'No'],
     ['Do you have authorization to work for any employer in the US?', 'No'], ['Are you currently based in Germany?', 'No'], ['Do you live in Pakistan?', 'Yes'],
   ]) assert.equal(value(resolve(yn(label), c)), want, label)
   // no country anywhere, so it must ask
   assert.equal(resolve(yn('Are you legally authorized to work?'), ctx({ jobCountries: [] })).kind, 'ask')
   assert.equal(resolve(yn('Will you require sponsorship?'), ctx({ profile: { ...profile, workCountries: [] } })).kind, 'ask')
+})
+
+test('a monthly salary is not given as an hourly rate', () => {
+  const c = ctx({ profile: { ...profile, salary: 'USD 900 per month' } }), kind = (l: string, type: 'text' | 'number' = 'text') => resolve(field(l, { type }), c)
+  assert.equal(kind("What's your expected hourly rate in USD?").kind, 'ask')
+  assert.equal(kind('Expected annual salary', 'number').kind, 'ask')
+  assert.equal(kind('Salary expectation', 'number').kind, 'ask')
+  assert.deepEqual(kind('What are your salary expectations?'), { kind: 'fill', value: 'USD 900 per month', from: 'profile' })
+  assert.deepEqual(kind('Expected monthly salary', 'number'), { kind: 'fill', value: '900', from: 'profile' })
 })
 
 test('never guesses', () => {

@@ -6,5 +6,5 @@ export async function register() {
   const read = () => refresh().catch((e) => console.error('refresh', e))
   void read()
   // each source has its own minimum wait, so this only reads the ones that are due
-  setInterval(read, 5 * 60_000)
+  setInterval(read, 60_000)
 }

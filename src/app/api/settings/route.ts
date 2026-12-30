@@ -2,7 +2,8 @@ import { all, getSettings, run, saveSettings } from '@/lib/db.ts'
 import { browserPath } from '@/lib/apply/browser.ts'
 import { ok } from '@/lib/http.ts'
 import { FEEDS } from '@/lib/sources/feeds.ts'
-import type { Settings } from '@/lib/types.ts'
+import { PACE } from '@/lib/sources/index.ts'
+import type { Ats, Settings } from '@/lib/types.ts'
 
 export const dynamic = 'force-dynamic'
 const PAGES = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', workable: 'Workable' }
@@ -14,7 +15,7 @@ export function GET() {
   return ok({
     settings: rest, hasKey: !!rapidApiKey, browser: browserPath() || null,
     sources: [
-      ...Object.entries(PAGES).map(([id, label]) => ({ id, label, home: '', companies: boards.get(id) || 0, ...read.get(id) })),
+      ...Object.entries(PAGES).map(([id, label]) => ({ id, label, home: '', every: PACE[id as Ats].every, companies: boards.get(id) || 0, ...read.get(id) })),
       ...FEEDS.map((f) => ({ id: f.id, label: f.label, home: f.home, every: f.every, ...read.get(f.id) })),
     ],
   })
@@ -25,7 +26,7 @@ const between = (n: unknown, min: number, max: number, old: number) => (Number.i
 export async function PUT(req: Request) {
   const b = (await req.json()) as Partial<Settings>, s = getSettings()
   saveSettings({
-    dailyLimit: between(b.dailyLimit, 1, 1000, s.dailyLimit), perCompany: between(b.perCompany, 1, 20, s.perCompany),
+    dailyLimit: between(b.dailyLimit, 1, 1000, s.dailyLimit), perCompany: between(b.perCompany, 0, 20, s.perCompany),
     perCompanyDays: between(b.perCompanyDays, 1, 365, s.perCompanyDays), parallel: between(b.parallel, 1, 6, s.parallel),
     gapSeconds: between(b.gapSeconds, 3, 120, s.gapSeconds), acceptTerms: b.acceptTerms ?? s.acceptTerms, sendCoverLetter: b.sendCoverLetter ?? s.sendCoverLetter,
     offSources: b.offSources ?? s.offSources, rapidApiKey: typeof b.rapidApiKey === 'string' ? b.rapidApiKey.trim() : s.rapidApiKey,

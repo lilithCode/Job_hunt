@@ -77,6 +77,7 @@ export type Job = {
   level: Level
   min_years: number | null
   closed: number
+  closed_at?: number
   looked_at: number
   // a job board post that is the same job as this company post
   same_as: number | null
@@ -108,10 +109,12 @@ export type Search = {
   maxYears: number | null
   remoteOnly: boolean
   includeClosedRegions: boolean
+  onsiteCities: string[]
 }
 
 export type Settings = {
   dailyLimit: number
+  // 0 means no limit
   perCompany: number
   perCompanyDays: number
   parallel: number
@@ -156,4 +159,5 @@ export type Application = {
   created_at: number
   updated_at: number
   applied_at: number | null
+  confirmed: number
 }

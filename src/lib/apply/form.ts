@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import type { Frame, Page } from 'playwright-core'
+import type { Frame, Page, Request } from 'playwright-core'
 import { norm } from '../text.ts'
 import type { Field, Missing } from '../types.ts'
 import { cleanLabel, fillTemplate, pick, questionKey, resolve, type Ctx, type Value } from './answers.ts'
@@ -35,6 +35,29 @@ export async function findForm(page: Page, wait = 20_000): Promise<Frame | 'clos
   return null
 }
 
+// Waits until the page can take a resume, then closes the cookie box that covers the form
+export async function settle(page: Page) {
+  await page.waitForLoadState('load', { timeout: 20_000 }).catch(() => {})
+  await page.locator('[data-ui="cookie-consent-decline"]').click({ timeout: 1500 }).catch(() => {})
+}
+
+// Ashby saves each answer as it is typed. Until that is done, new questions are missing and a click on Submit is lost
+function watchSaves(page: Page) {
+  const ours = (r: Request) => /^(xhr|fetch)$/.test(r.resourceType())
+  let last = Date.now(), open = 0
+  const began = (r: Request) => { if (ours(r)) { open++; last = Date.now() } }
+  const ended = (r: Request) => { if (ours(r)) { open = Math.max(0, open - 1); last = Date.now() } }
+  page.on('request', began).on('requestfinished', ended).on('requestfailed', ended)
+  return {
+    async quiet(still = 2000, most = 15_000) {
+      const start = Date.now()
+      last = start
+      while (Date.now() - start < most && (open || Date.now() - last < still)) await page.waitForTimeout(100)
+    },
+    stop: () => { page.off('request', began).off('requestfinished', ended).off('requestfailed', ended) },
+  }
+}
+
 const options = (frame: Frame) => frame.locator('[role=option]:visible')
 
 async function openList(frame: Frame, id: string, wait = 900) {
@@ -67,6 +90,11 @@ async function put(frame: Frame, f: Scanned, value: Value, ctx: Ctx, files: File
     } else {
       if (!files.resume) return false
       await el.setInputFiles(files.resume)
+      // Greenhouse drops a file that comes before its uploader is ready, so check that the name shows up
+      for (let i = 0; i < 3 && /greenhouse\.io/.test(frame.url()); i++) {
+        if (await frame.getByText(path.basename(files.resume)).first().waitFor({ timeout: 5000 }).then(() => true, () => false)) break
+        await el.setInputFiles(files.resume, { timeout: 3000 }).catch(() => {})
+      }
     }
     return true
   }
@@ -93,7 +121,10 @@ async function put(frame: Frame, f: Scanned, value: Value, ctx: Ctx, files: File
     return true
   }
   if (f.type === 'combo') return chooseFromList(frame, f, String([value].flat()[0]), ctx)
-  await el.fill(String(value))
+  const text = String(value)
+  const current = await el.inputValue().catch(() => null)
+  if (current === text) return true
+  await el.fill(text)
   return (await el.inputValue()) !== ''
 }
 
@@ -150,6 +181,7 @@ export async function fillForm(frame: Frame, ctx: Ctx, files: Files, partial = f
       else if (f.required) { const m = asMissing(f, ctx.company); missing.set(m.key, m) }
     }
   }
+  const saves = watchSaves(frame.page())
   // the resume goes first, because many sites read it and then overwrite the other fields
   const uploads = fields.filter((f) => f.type === 'file')
   if (uploads.length) {
@@ -163,17 +195,21 @@ export async function fillForm(frame: Frame, ctx: Ctx, files: Files, partial = f
     if (round) check(fields)
     if (missing.size && !partial) break
     await fillAll(fields)
+    await saves.quiet()
   }
+  saves.stop()
   return { missing: [...missing.values()], sent }
 }
 
-export type SubmitResult = 'applied' | 'puzzle' | 'code' | 'unconfirmed' | 'no_button' | { errors: string[] }
+export type SubmitResult = 'applied' | 'puzzle' | 'code' | 'unconfirmed' | 'no_button' | 'covered' | { errors: string[] }
 
 export async function submitForm(page: Page, frame: Frame, wait = 30_000): Promise<SubmitResult> {
   const before = await ask<State>(frame, 'state')
   const id = await ask<string | null>(frame, 'submitButton')
   if (!id) return 'no_button'
-  await at(frame, id).click({ timeout: 10_000 })
+  // a click that never landed means nothing was sent
+  const clicked = await at(frame, id).click({ timeout: 10_000 }).then(() => true, (e) => /click action done/.test(String(e)))
+  if (!clicked) return 'covered'
   const start = Date.now(), end = start + wait
   let last: string[] = []
   while (Date.now() < end) {

@@ -119,7 +119,7 @@ export function resolve(f: Field, c: Ctx): Outcome {
   }
 
   // visa and work permit questions
-  const wantsHere = /(country|location|place) (where|in which|that) you|current (country|location)|where you (live|reside|are)/.test(whole)
+  const wantsHere = /(country|location|place) (where|in which|that) you(?! (are |re )?appl)|current (country|location)|where you (live|reside|are)/.test(whole)
   const named = countriesIn(label).filter((x) => x !== c.company)
   const places = named.length ? named : wantsHere && p.country ? [p.country] : c.jobCountries
   const canWork = places.length && p.workCountries.length ? places.every((x) => p.workCountries.includes(x)) : null
@@ -179,6 +179,10 @@ export function resolve(f: Field, c: Ctx): Outcome {
   }
 
   if (/salary|compensation|pay (expectation|range|rate)|rate expectation|expected (pay|rate|ctc)|hourly rate/.test(l)) {
+    // 600 a month is not 600 an hour, so a different period is left to the person
+    const period = (s: string) => (/hour/i.test(s) ? 'hour' : /month/i.test(s) ? 'month' : /annual|year|per annum/i.test(s) ? 'year' : '')
+    const asked = period(whole), mine = period(p.salary)
+    if (asked && mine ? asked !== mine : f.type === 'number' && mine && mine !== 'year') return none
     if (f.type === 'number') return give(p.salary.replace(/[^\d.]/g, ''))
     return give(p.salary)
   }

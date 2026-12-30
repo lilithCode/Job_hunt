@@ -24,7 +24,7 @@ export function enqueue(ids: number[]): QueueResult {
         'select a.status from applications a join jobs j on j.id = a.job_id where a.job_id = ? or (j.dupe_key = ? and j.location = ?) limit 1', j.id, j.dupe_key, j.location)
       if (before && before.status !== 'skipped' && before.status !== 'failed') { out.already++; continue }
       const c = j.company.toLowerCase(), n = sent.get(c) || 0
-      if (n >= s.perCompany) { out.companyLimit++; continue }
+      if (s.perCompany && n >= s.perCompany) { out.companyLimit++; continue }
       sent.set(c, n + 1)
       run(`insert into applications (job_id, status, created_at, updated_at) values (?, 'queued', ?, ?)
            on conflict (job_id) do update set status = 'queued', reason = '', missing = '[]', step = '', assist = 0, created_at = excluded.created_at, updated_at = excluded.updated_at`, j.id, now, now)
@@ -45,16 +45,18 @@ export const appliedToday = () => {
   return get<{ n: number }>(`select count(*) n from applications where applied_at >= ?`, start.getTime())!.n
 }
 
-export type OpenQuestion = Missing & { jobs: number; companies: string[] }
+export type WaitingJob = { id: number; title: string; company: string; posted_at: number; date_only: number; source: string; publisher: string; url: string }
+export type OpenQuestion = Missing & { jobs: number; companies: string[]; postings: WaitingJob[] }
 
 // every unanswered question once, the one blocking the most jobs first
 export function openQuestions(): OpenQuestion[] {
   const map = new Map<string, OpenQuestion>()
-  for (const r of all<{ missing: string; company: string }>(`select a.missing, j.company from applications a join jobs j on j.id = a.job_id where a.status = 'needs_answers'`)) {
+  for (const r of all<{ missing: string } & WaitingJob>(`select a.missing, j.id, j.title, j.company, j.posted_at, j.date_only, j.source, j.publisher, j.url from applications a join jobs j on j.id = a.job_id where a.status = 'needs_answers' order by j.posted_at desc`)) {
     for (const m of JSON.parse(r.missing) as Missing[]) {
-      const q = map.get(m.key) || { ...m, jobs: 0, companies: [] }
+      const q = map.get(m.key) || { ...m, jobs: 0, companies: [], postings: [] }
       q.jobs++
       if (!q.companies.includes(r.company)) q.companies.push(r.company)
+      q.postings.push({ id: r.id, title: r.title, company: r.company, posted_at: r.posted_at, date_only: r.date_only, source: r.source, publisher: r.publisher, url: r.url })
       map.set(m.key, q)
     }
   }

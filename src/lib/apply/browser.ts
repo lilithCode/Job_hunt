@@ -39,3 +39,9 @@ export async function openWindow(setup: (c: BrowserContext) => Promise<void>): P
     return c
   })().catch((e) => { store.jobHuntWindow = undefined; throw e }))
 }
+
+export async function closeWindow() {
+  const c = await store.jobHuntWindow?.catch(() => null)
+  await c?.close().catch(() => {})
+  store.jobHuntWindow = undefined
+}

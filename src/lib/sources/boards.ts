@@ -1,22 +1,26 @@
 import type { Ats, RawJob } from '../types.ts'
 import { htmlToText } from '../text.ts'
-import { getJson } from './http.ts'
+import { getChanged, getJson } from './http.ts'
 
 type Any = Record<string, any>
-type Reader = (slug: string, name: string) => Promise<{ name: string; jobs: RawJob[] }>
+// same: the page has not changed since the read that gave this etag
+type Reader = (slug: string, name: string, etag?: string) => Promise<{ name: string; jobs: RawJob[]; etag?: string; same?: boolean }>
 
-const greenhouse: Reader = async (slug, name) => {
-  const { jobs } = await getJson<{ jobs: Any[] }>(`https://boards-api.greenhouse.io/v1/boards/${slug}/jobs`)
-  return { name: jobs[0]?.company_name || name, jobs: jobs.map((r) => ({
+const greenhouse: Reader = async (slug, name, old) => {
+  const { data, etag } = await getChanged<{ jobs: Any[] }>(`https://boards-api.greenhouse.io/v1/boards/${slug}/jobs`, old)
+  if (!data) return { name, jobs: [], etag, same: true }
+  const { jobs } = data
+  return { name: jobs[0]?.company_name || name, etag, jobs: jobs.map((r) => ({
     source: 'greenhouse', sourceId: `${slug}/${r.id}`, title: r.title.trim(), company: name || r.company_name || slug, location: r.location?.name || '',
     remote: /remote/i.test(r.location?.name || ''), url: r.absolute_url, ats: 'greenhouse',
     applyUrl: `https://job-boards.greenhouse.io/embed/job_app?for=${slug}&token=${r.id}`, postedAt: Date.parse(r.first_published || r.updated_at),
   })) }
 }
 
-const lever: Reader = async (slug, name) => {
-  const rows = await getJson<Any[]>(`https://api.lever.co/v0/postings/${slug}?mode=json`)
-  return { name, jobs: rows.map((r) => ({
+const lever: Reader = async (slug, name, old) => {
+  const { data: rows, etag } = await getChanged<Any[]>(`https://api.lever.co/v0/postings/${slug}?mode=json`, old)
+  if (!rows) return { name, jobs: [], etag, same: true }
+  return { name, etag, jobs: rows.map((r) => ({
     source: 'lever', sourceId: `${slug}/${r.id}`, title: r.text.trim(), company: name, ats: 'lever',
     location: [r.workplaceType === 'remote' ? 'Remote' : '', ...(r.categories?.allLocations || [r.categories?.location])].filter(Boolean).join(', '),
     remote: r.workplaceType === 'remote', url: r.hostedUrl, applyUrl: r.applyUrl,
@@ -25,9 +29,11 @@ const lever: Reader = async (slug, name) => {
   })) }
 }
 
-const ashby: Reader = async (slug, name) => {
-  const { jobs } = await getJson<{ jobs: Any[] }>(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}?includeCompensation=true`)
-  return { name, jobs: jobs.filter((r) => r.isListed !== false).map((r) => ({
+const ashby: Reader = async (slug, name, old) => {
+  const { data, etag } = await getChanged<{ jobs: Any[] }>(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}?includeCompensation=true`, old)
+  if (!data) return { name, jobs: [], etag, same: true }
+  const { jobs } = data
+  return { name, etag, jobs: jobs.filter((r) => r.isListed !== false).map((r) => ({
     source: 'ashby', sourceId: `${slug}/${r.id}`, title: r.title.trim(), company: name, ats: 'ashby',
     location: [r.isRemote ? 'Remote' : '', r.location, ...(r.secondaryLocations || []).map((l: Any) => l.location)].filter(Boolean).join(', '),
     remote: !!r.isRemote, url: r.jobUrl, applyUrl: r.applyUrl, description: (r.descriptionPlain || '').slice(0, 8000),

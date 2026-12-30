@@ -32,6 +32,10 @@ export function findJobs(s: Search, withTime = true): Match[] {
     params.push(s.maxYears)
   }
   if (s.remoteOnly) where.push('j.remote = 1')
+  else if (s.onsiteCities?.length) {
+    where.push(`(j.remote = 1 or ${s.onsiteCities.map(() => `lower(j.location) like '%' || lower(?) || '%'`).join(' or ')})`)
+    params.push(...s.onsiteCities)
+  }
 
   const rows = all<Omit<Match, 'region' | 'hand' | 'outside' | 'limited'>>(
     `select ${COLUMNS} from jobs j left join applications a on a.job_id = j.id where ${where.join(' and ')} order by j.posted_at desc`, ...params)
@@ -40,7 +44,8 @@ export function findJobs(s: Search, withTime = true): Match[] {
   const best = new Map<string, Match>()
   for (const row of rows) {
     const region = regionFit(row.location, regions)
-    if (region === 'closed' && !s.includeClosedRegions) continue
+    const onsiteCity = s.onsiteCities?.some((city) => city && row.location.toLowerCase().includes(city.toLowerCase()))
+    if (region === 'closed' && !s.includeClosedRegions && !onsiteCity) continue
     const link = row.apply_url || row.url
     const m = { ...row, region, hand: isOffLimits(link), outside: isOffLimits(link) || blocksTools(link), limited: false }
     // one role posted for several countries is applied to once
@@ -58,7 +63,7 @@ export function findJobs(s: Search, withTime = true): Match[] {
   for (const m of list) {
     if (!m.ats || m.status) continue
     const c = m.company.toLowerCase(), n = used.get(c) || 0
-    if (n >= st.perCompany) m.limited = true
+    if (st.perCompany && n >= st.perCompany) m.limited = true
     else used.set(c, n + 1)
   }
   return list

@@ -42,6 +42,10 @@ document.querySelectorAll('.yesno button').forEach(b => b.onclick = () => { b.pa
 const page = (name: string, body: string, attrs = '') =>
   `<!doctype html><title>${name}</title><body data-form="${name}" ${attrs}><main>${body}</main><script>${SCRIPT}</script></body>`
 
+// greys out the page until it is answered, like the one on Workable
+const backdrop = '<div data-ui="backdrop" style="position:fixed;inset:0;z-index:9"></div>'
+const cookies = `<div>${backdrop}<div role="dialog" style="position:fixed;bottom:0;z-index:10"><button data-ui="cookie-consent-decline" onclick="this.parentElement.parentElement.remove()">Decline all</button></div></div>`
+
 const combo = (id: string, label: string, options: string[], required = true, lazy = false) =>
   `<div><label id="${id}-label" for="${id}">${label}${required ? '<span aria-hidden="true">*</span>' : ''}</label><div><input id="${id}" role="combobox" type="text" aria-autocomplete="list" aria-labelledby="${id}-label" aria-required="${required}" ${lazy ? 'data-lazy' : ''} data-options='${JSON.stringify(options)}'><input required tabindex="-1" aria-hidden="true" style="opacity:0" value="x"></div></div>`
 const text = (id: string, label: string, required = true, type = 'text') =>
@@ -69,6 +73,8 @@ export const FORMS: Record<string, string> = {
   silent: page('silent', greenhouseBody(), 'data-after="nothing"'),
   // a new required question shows up after an answer is picked
   followup: page('followup', greenhouseBody('<div id="more"></div>') + `<script>document.addEventListener('picked', e => { if (e.target.id === 'question_4') document.getElementById('more').innerHTML = '<label for="q5">Which team would you join?*</label><input id="q5" required>' })</script>`),
+  // the new question only shows up once the site has saved the answer
+  saving: page('saving', greenhouseBody('<div id="more"></div>') + `<script>document.addEventListener('picked', e => { if (e.target.id === 'question_4') setTimeout(async () => { await fetch('/slow'); document.getElementById('more').innerHTML = '<label for="q6">How many hours per week?*</label><input id="q6" required>' }, 600) })</script>`),
   lever: page('lever', `<form id="application-form"><ul>
     <li class="application-question resume"><label><div class="application-label">Resume/CV <span class="required">✱</span></div><div class="application-field"><a href="#">ATTACH RESUME/CV<input name="resume" type="file" required style="position:absolute;opacity:0"></a><span>Couldn't auto-read resume.</span></div></label></li>
     ${leverQ('Full name', '<input name="name" required>')}${leverQ('Email', '<input name="email" type="email" required>')}${leverQ('Current location', '<input name="location" required>')}
@@ -93,6 +99,7 @@ export const FORMS: Record<string, string> = {
     <label><span id="rl">Resume</span><input name="resume" type="file" aria-labelledby="rl" required></label>
     <div><span id="ql">Will you require sponsorship to work in Pakistan?</span><div role="radiogroup" aria-labelledby="ql" aria-required="true">${['YES', 'NO'].map((x) => `<div role="radio" aria-checked="false"><label><input type="radio" name="CA_1" tabindex="-1" aria-hidden="true" aria-labelledby="o${x}" data-label="${x}"><span id="o${x}">${x}</span></label></div>`).join('')}</div></div>
     <label><div role="checkbox"><input type="checkbox" name="privacy" required tabindex="-1" aria-hidden="true"></div><span>I consent to the processing of my personal data, as described in the Privacy Notice.</span></label>
-    <button type="submit" data-send>Submit application</button></form>`),
+    <button type="submit" data-send>Submit application</button></form>${cookies}`),
+  covered: page('covered', `<form id="application-form">${text('first_name', 'First Name')}${text('last_name', 'Last Name')}${text('email', 'Email')}${text('phone', 'Phone', true, 'tel')}<button type="submit" data-send>Submit application</button></form>${backdrop}`),
   closed: '<!doctype html><title>Gone</title><h1>This job is no longer available</h1>',
 }

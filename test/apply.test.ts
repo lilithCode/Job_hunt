@@ -15,7 +15,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'job-hunt-test-'))
 process.env.JOB_HUNT_DATA = dir
 process.env.JOB_HUNT_HIDE_WINDOW = '1'
 const { browserPath, closeHidden, hiddenBrowser, openWindow } = await import('../src/lib/apply/browser.ts')
-const { fillForm, findForm, submitForm } = await import('../src/lib/apply/form.ts')
+const { fillForm, findForm, settle, submitForm } = await import('../src/lib/apply/form.ts')
 const { applyOnce, assist, viaCompany } = await import('../src/lib/apply/worker.ts')
 const { resolveBoardJobs, sameTitle } = await import('../src/lib/apply/find.ts')
 const { READERS } = await import('../src/lib/sources/boards.ts')
@@ -38,6 +38,7 @@ const server = http.createServer((req, res) => {
     req.on('data', (d) => { body += d }).on('end', () => { got[u.searchParams.get('form')!] = JSON.parse(body); res.end('ok') })
     return
   }
+  if (u.pathname === '/slow') { setTimeout(() => res.end('ok'), 1500); return }
   res.setHeader('content-type', 'text/html; charset=utf-8')
   res.end(FORMS[u.pathname.slice(1)] || '<p>captcha</p>')
 })
@@ -62,6 +63,7 @@ async function go(form: string, wait?: number) {
   await page.goto(base + form)
   const frame = await findForm(page, 3000)
   assert.ok(frame && frame !== 'closed', 'form found')
+  await settle(page)
   const { missing, sent } = await fillForm(frame, ctx(), { resume })
   const result = missing.length ? null : await submitForm(page, frame, wait)
   await page.close()
@@ -106,6 +108,11 @@ test('every form is filled and sent', { concurrency: true }, async (t) => {
       assert.equal(got.workable.CA_1, 'NO')
       assert.equal(got.workable.privacy, 'on')
     }),
+    t.test('a covered button is not reported as sent', async () => {
+      const r = await go('covered')
+      assert.equal(r.result, 'covered')
+      assert.ok(!('covered' in got))
+    }),
     t.test('an unknown question stops before anything is sent', async () => {
       const r = await go('unknown')
       assert.deepEqual(r.missing.map((m) => m.label), ['What is your favourite sorting algorithm and why?'])
@@ -116,6 +123,11 @@ test('every form is filled and sent', { concurrency: true }, async (t) => {
       const r = await go('followup')
       assert.deepEqual(r.missing.map((m) => m.label), ['Which team would you join?'])
       assert.equal(got.followup, undefined)
+    }),
+    t.test('a question that appears after a slow save also stops it', async () => {
+      const r = await go('saving')
+      assert.deepEqual(r.missing.map((m) => m.label), ['How many hours per week?'])
+      assert.equal(got.saving, undefined)
     }),
     t.test('a captcha is left to the person', async () => assert.equal((await go('captcha')).result, 'puzzle')),
     t.test('no confirmation is not counted as applied', async () => assert.equal((await go('silent', 2500)).result, 'unconfirmed')),
@@ -165,14 +177,16 @@ test('the window where the person finishes a job', async () => {
   assert.equal(await page.inputValue('#first_name'), '')
   assert.deepEqual(await page.evaluate(() => Object.keys(window).filter((k) => /^jh[0-9a-f]{32}$/.test(k))), [])
   const box = (await page.locator('job-hunt-helper').boundingBox())!
-  await page.mouse.click(box.x + 50, box.y + box.height / 2)
+  // the buttons are at the bottom of the box, under the job info
+  await page.mouse.click(box.x + 50, box.y + box.height - 25)
   for (let i = 0; i < 60 && app().sent === '[]'; i++) await page.waitForTimeout(250)
   assert.equal(await page.inputValue('#first_name'), 'Test')
   assert.ok(!('greenhouse' in got), 'the person sends it, not the app')
   await page.getByRole('button', { name: 'Submit application' }).click()
-  for (let i = 0; i < 40 && app().status !== 'applied'; i++) await page.waitForTimeout(250)
-  assert.equal(app().status, 'applied')
+  for (let i = 0; i < 40 && !('greenhouse' in got); i++) await page.waitForTimeout(250)
   assert.equal(got.greenhouse.question_3, 'Yes')
+  // the app stops after filling, so the person marks it as submitted
+  assert.equal(app().status, 'needs_you')
 })
 
 test('names a company page might have, and titles that are the same job', () => {
