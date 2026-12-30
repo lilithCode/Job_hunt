@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { levelOf, minYears, regionFit } from '../src/lib/classify.ts'
-import { boardsIn, isOffLimits, parseAtsUrl } from '../src/lib/ats.ts'
+import { boardsIn, isOffLimits, opensOutside, parseAtsUrl } from '../src/lib/ats.ts'
 import { rolesOf } from '../src/lib/roles.ts'
 import { countriesIn } from '../src/lib/countries.ts'
 import { htmlToText } from '../src/lib/text.ts'
@@ -53,3 +53,11 @@ test('countries in text', () => {
 })
 
 test('html becomes plain text', () => assert.equal(htmlToText('&lt;p&gt;Hi &amp;amp; bye&lt;/p&gt;&lt;ul&gt;&lt;li&gt;One&lt;/li&gt;&lt;/ul&gt;'), 'Hi & bye\n\n• One'))
+
+test('on a server every job opens in your own browser', () => {
+  const link = 'https://jobs.lever.co/acme/1'
+  assert.equal(opensOutside(link), false)
+  assert.equal(opensOutside('https://himalayas.app/jobs/1'), true)
+  process.env.JOB_HUNT_SERVER = '1'
+  try { assert.equal(opensOutside(link), true) } finally { delete process.env.JOB_HUNT_SERVER }
+})

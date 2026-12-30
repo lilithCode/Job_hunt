@@ -1,6 +1,6 @@
 import { all, get, getSettings, run, saveSettings } from '@/lib/db.ts'
 import { bad, ok } from '@/lib/http.ts'
-import { blocksTools, isOffLimits } from '@/lib/ats.ts'
+import { opensOutside } from '@/lib/ats.ts'
 import { appliedToday, setApp } from '@/lib/queue.ts'
 import type { Application } from '@/lib/types.ts'
 
@@ -11,7 +11,7 @@ export function GET() {
   return ok({
     paused: s.paused, today: appliedToday(), dailyLimit: s.dailyLimit,
     list: all<{ url: string; apply_url: string }>(`select a.*, j.title, j.company, j.location, j.url, j.apply_url, j.ats, j.source, j.publisher, j.posted_at, j.date_only, j.closed
-               from applications a join jobs j on j.id = a.job_id order by a.updated_at desc`).map((r) => ({ ...r, outside: isOffLimits(r.apply_url || r.url) || blocksTools(r.apply_url || r.url) })),
+               from applications a join jobs j on j.id = a.job_id order by a.updated_at desc`).map((r) => ({ ...r, outside: opensOutside(r.apply_url || r.url) })),
   })
 }
 

@@ -1,7 +1,7 @@
 import { all, getProfile, getSettings } from './db.ts'
 import { countriesIn } from './countries.ts'
 import { regionFit } from './classify.ts'
-import { blocksTools, isOffLimits } from './ats.ts'
+import { isOffLimits, opensOutside } from './ats.ts'
 import { norm } from './text.ts'
 import type { AppStatus, Job, RegionFit, Search } from './types.ts'
 
@@ -47,7 +47,7 @@ export function findJobs(s: Search, withTime = true): Match[] {
     const onsiteCity = s.onsiteCities?.some((city) => city && row.location.toLowerCase().includes(city.toLowerCase()))
     if (region === 'closed' && !s.includeClosedRegions && !onsiteCity) continue
     const link = row.apply_url || row.url
-    const m = { ...row, region, hand: isOffLimits(link), outside: isOffLimits(link) || blocksTools(link), limited: false }
+    const m = { ...row, region, hand: isOffLimits(link), outside: opensOutside(link), limited: false }
     // one role posted for several countries is applied to once
     const key = m.ats ? `${norm(m.company)}|${norm(baseTitle(m.title))}` : m.dupe_key
     const old = best.get(key)

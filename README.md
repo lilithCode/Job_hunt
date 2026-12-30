@@ -55,6 +55,10 @@ npm run deploy
 
 Run `npm run deploy` again after every change.
 
+On a server without a screen, add `Environment=JOB_HUNT_SERVER=1`. Jobs you finish yourself then open in your own browser. If the server has no Google Chrome, run `npx playwright-core install chromium` and set `BROWSER_PATH` to it.
+
+Run it in one place only. Two copies don't know about each other and could apply to the same job twice.
+
 To open it on your phone, use [Tailscale](https://tailscale.com) and add `Environment=JOB_HUNT_HOST=your-laptop.your-tailnet.ts.net:8443` to the file. Never put the app on a public address. It has no login and it holds your personal details.
 
 ## Where the jobs come from

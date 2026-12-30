@@ -51,3 +51,6 @@ export const blocksTools = (url: string) => {
 export const isOffLimits = (url: string) => {
   try { return /(^|\.)(linkedin|indeed|glassdoor)\.[a-z.]+$/i.test(new URL(url).hostname) } catch { return false }
 }
+
+// opens in the person's own browser. A server has no screen, so there every job does
+export const opensOutside = (url: string) => !!process.env.JOB_HUNT_SERVER || isOffLimits(url) || blocksTools(url)
