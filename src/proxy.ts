@@ -1,19 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { allowed } from './lib/gate.ts'
 
-const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/
-// the address people use, when it isn't this computer
-const EXTRA = process.env.JOB_HUNT_HOST
-// the public address in front of the server, like name.vercel.app
-const PUBLIC = process.env.JOB_HUNT_PUBLIC
 const OPEN = /^\/(login|signup|reset|privacy)$/
 
 // The app holds personal data and can send applications, so other websites must not be able to call it
 export function proxy(req: NextRequest) {
-  const host = req.headers.get('host') || '', origin = req.headers.get('origin'), page = req.nextUrl.pathname
-  const extra = !!EXTRA && host === EXTRA, home = `${extra ? 'https' : 'http'}://${host}`
-  const site = req.headers.get('sec-fetch-site')
-  const foreign = (origin && origin !== home && !(extra && PUBLIC && origin === `https://${PUBLIC}`)) || (site && !['same-origin', 'none'].includes(site) && page.startsWith('/api'))
-  if (!(LOCAL.test(host) || extra) || foreign) return new NextResponse('Not allowed', { status: 403 })
+  const page = req.nextUrl.pathname, h = req.headers
+  if (!allowed({ host: h.get('host') || '', origin: h.get('origin'), site: h.get('sec-fetch-site'), api: page.startsWith('/api') })) return new NextResponse('Not allowed', { status: 403 })
   // only saves showing an empty page. The real check is in every data route, see lib/session.ts
   const file = /^\/(_next|api)\/|\.\w+$/.test(page)
   if (!file && !OPEN.test(page) && !req.cookies.has('jh')) {
@@ -23,5 +16,8 @@ export function proxy(req: NextRequest) {
     login.search = ''
     return NextResponse.redirect(login)
   }
-  return NextResponse.next()
+  const res = NextResponse.next()
+  // Vercel must not keep old pages after an update. Files in _next get a new name each time, so those are fine
+  if (!page.startsWith('/_next/')) res.headers.set('Vercel-CDN-Cache-Control', 'no-store')
+  return res
 }
