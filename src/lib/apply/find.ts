@@ -1,4 +1,5 @@
-import { all, get, getSettings, run } from '../db.ts'
+import { all, get, run } from '../db.ts'
+import { wanted } from '../people.ts'
 import { boardsIn, blocksTools, isOffLimits, parseAtsUrl } from '../ats.ts'
 import { getText } from '../sources/http.ts'
 import { himalayasSlug, lookUpCompany, readCompany, slugsFor } from '../sources/index.ts'
@@ -57,7 +58,7 @@ const DAY = 86_400_000
 
 // Job board posts that fit the search are looked up a few at a time, so the Jobs page can show the ones that are ready to send
 export async function resolveBoardJobs(limit = 60) {
-  const { roles, levels } = getSettings().search
+  const { roles, levels } = wanted().search
   if (!roles.length || !levels.length) return
   const todo = all<Job>(
     `select * from jobs where ats = '' and closed = 0 and same_as is null and looked_at < ? and level in (${levels.map(() => '?').join(',')})

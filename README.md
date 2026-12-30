@@ -4,7 +4,7 @@ I made this so I don't have to fill the same job form again and again.
 
 You add your details and resume once, pick the kind of job you want, and it finds recent remote jobs from any country. The default age filter is one hour.
 
-It runs on your own laptop. Your resume and details stay in the `data` folder, which never gets pushed to GitHub.
+Everyone who uses it makes their own account. Each person's profile, resume, answers and applications are kept in their own folder and database under `data/people`, so nobody can see anyone else's. Only the job list is shared. The `data` folder never gets pushed to GitHub.
 
 ## How to run it
 
@@ -18,6 +18,8 @@ npm start
 
 Then open http://localhost:4800
 
+Create an account, then:
+
 1. Go to **Profile**, fill in your details and upload your resume.
 2. Go to **Jobs** and pick the job types you want.
 3. Pick how new the jobs should be. Each time range shows how many jobs are ready to send.
@@ -25,7 +27,7 @@ Then open http://localhost:4800
 
 You get 10 seconds to undo before anything is sent.
 
-In **Settings**, use **Add to browser** to install Job Hunt and turn on notifications. While the app is running and open in a browser tab, it checks for alerts every 15 seconds. Each job source has its own refresh interval in Settings, so alert speed depends on the source.
+In **Settings**, turn on notifications to hear about new jobs and your applications, even when the app is closed. New jobs are told together, at most every 30 minutes. On an iPhone, add the app to the Home Screen first.
 
 ## Keep it running all day (Linux)
 
@@ -59,7 +61,13 @@ On a server without a screen, add `Environment=JOB_HUNT_SERVER=1`. Jobs you fini
 
 Run it in one place only. Two copies don't know about each other and could apply to the same job twice.
 
-To open it on your phone, use [Tailscale](https://tailscale.com) and add `Environment=JOB_HUNT_HOST=your-laptop.your-tailnet.ts.net:8443` to the file. Never put the app on a public address. It has no login and it holds your personal details.
+To open it on your phone, use [Tailscale](https://tailscale.com) and add `Environment=JOB_HUNT_HOST=your-laptop.your-tailnet.ts.net:8443` to the file. 
+## Accounts
+
+- `npm run first-account -- you@example.com` moves the data from the version before accounts into the first account. It keeps a copy in `data/jobs-before-accounts.db`.
+- `npm run reset-link -- person@example.com` makes a link for someone who forgot their password. It works once, for 24 hours.
+- Set `JOB_HUNT_SIGNUP=closed` to stop new accounts.
+- New accounts can send 25 applications a day. All accounts share one queue that takes turns, with a pause between forms on the same hiring system.
 
 ## Where the jobs come from
 
@@ -76,7 +84,7 @@ To open it on your phone, use [Tailscale](https://tailscale.com) and add `Enviro
 - A job only counts as applied when the site says it got it.
 - Captchas are left for you.
 - One role posted for many countries is sent once.
-- By default it sends up to 600 a day and 2 per company every 90 days. You can change this in Settings. The count on the Apply button already leaves out what goes over these limits.
+- By default it sends up to 25 a day and 2 per company every 90 days. You can change this in Settings. The count on the Apply button already leaves out what goes over these limits.
 
 ## Tests
 

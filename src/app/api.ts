@@ -5,6 +5,8 @@ export async function call<T = unknown>(path: string, method = 'GET', body?: unk
   const form = body instanceof FormData
   const r = await fetch(`/api/${path}`, { method, body: form ? body : body === undefined ? undefined : JSON.stringify(body), headers: form || body === undefined ? undefined : { 'content-type': 'application/json' } })
   const data = await r.json().catch(() => ({}))
+  // logged out on another device or after 30 days
+  if (r.status === 401) location.href = '/login'
   if (!r.ok) throw new Error(data.error || 'The app did not answer. Check that it is still running.')
   return data
 }

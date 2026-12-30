@@ -22,11 +22,9 @@ export const EMPTY_PROFILE: Profile = {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  dailyLimit: 600,
+  dailyLimit: 25,
   perCompany: 2,
   perCompanyDays: 90,
-  parallel: 3,
-  gapSeconds: 8,
   acceptTerms: true,
   sendCoverLetter: true,
   paused: false,

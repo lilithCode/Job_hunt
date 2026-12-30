@@ -20,6 +20,12 @@ self.addEventListener('fetch', (event) => {
   }
 })
 
+self.addEventListener('push', (event) => {
+  let alert = {}
+  try { alert = event.data.json() } catch { /* shown without details */ }
+  event.waitUntil(self.registration.showNotification(alert.title || 'Job Hunt', { body: alert.body || '', icon: '/icon.svg', badge: '/icon.svg', tag: alert.tag, renotify: !!alert.tag, data: { url: alert.url || '/' } }))
+})
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const target = new URL(event.notification.data?.url || '/', self.location.origin).href

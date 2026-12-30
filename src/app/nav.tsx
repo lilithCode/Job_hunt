@@ -5,12 +5,16 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { since, useApi } from './api'
 
-export type Status = { counts: Record<string, number>; questions: number; paused: boolean; reading: boolean; jobs: number; readAt: number }
+export type Status = { email: string; counts: Record<string, number>; questions: number; paused: boolean; reading: boolean; jobs: number; readAt: number }
 
 const MAIN: [string, string, LucideIcon][] = [['Jobs', '/', BriefcaseBusiness], ['Applications', '/applications', Send], ['Questions', '/questions', CircleHelp]]
 const MORE: [string, string, LucideIcon][] = [['Profile', '/profile', UserRound], ['Settings', '/settings', Settings]]
 
 export function Shell({ children }: { children: ReactNode }) {
+  return /^\/(login|signup|reset)$/.test(usePathname()) ? children : <Frame>{children}</Frame>
+}
+
+function Frame({ children }: { children: ReactNode }) {
   const { data, error } = useApi<Status>('status', 3000)
   const menu = useRef<HTMLDialogElement>(null)
   const waiting = (data?.questions || 0) + (data?.counts.needs_you || 0)
@@ -94,6 +98,7 @@ function Side({ s, close }: { s: Status | null; close?: () => void }) {
         <div className={`m-2.5 rounded-xl border border-line bg-sheet p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-soft ${hide}`}>
           <Working s={s} close={close} rest={<span className="font-semibold text-ink">{s.readAt ? `Checked ${since(s.readAt)}` : 'Not checked yet'}</span>} />
           <p className="mt-1">{s.jobs.toLocaleString('en')} open jobs saved</p>
+          <p className="mt-1 truncate" title={s.email}>{s.email}</p>
         </div>
       )}
     </>

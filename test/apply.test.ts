@@ -20,7 +20,8 @@ const { applyOnce, assist, viaCompany } = await import('../src/lib/apply/worker.
 const { resolveBoardJobs, sameTitle } = await import('../src/lib/apply/find.ts')
 const { READERS } = await import('../src/lib/sources/boards.ts')
 const { HttpError } = await import('../src/lib/sources/http.ts')
-const { all, get, run, saveProfile } = await import('../src/lib/db.ts')
+const { all, get, run, saveProfile, stayAs } = await import('../src/lib/db.ts')
+const { addPerson } = await import('../src/lib/accounts.ts')
 const { enqueue, openQuestions, saveAnswers } = await import('../src/lib/queue.ts')
 const { saveJobs, slugsFor } = await import('../src/lib/sources/index.ts')
 const { baseTitle, findJobs } = await import('../src/lib/search.ts')
@@ -29,7 +30,9 @@ type Application = import('../src/lib/types.ts').Application
 type Job = import('../src/lib/types.ts').Job
 
 const got: Record<string, Record<string, string>> = {}
-const resume = path.join(dir, 'files', 'resume.pdf')
+const me = addPerson('test@example.com')
+stayAs(me)
+const resume = path.join(dir, 'people', me, 'files', 'resume.pdf')
 let browser: Browser, base = ''
 const server = http.createServer((req, res) => {
   const u = new URL(req.url!, 'http://x')

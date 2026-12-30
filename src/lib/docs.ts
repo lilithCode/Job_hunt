@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { all, FILES_DIR, get, run } from './db.ts'
+import { all, filesDir, get, run } from './db.ts'
 import type { Doc } from './types.ts'
 
 const TYPES: Record<string, string> = {
@@ -16,6 +16,7 @@ export type NewDoc = { kind: Doc['kind']; title?: string; issuer?: string; issue
 export const listDocs = () => all<Doc>(`select ${FIELDS} from documents order by kind desc, is_default desc, issued desc, id`)
 
 export function addDoc(d: NewDoc): number {
+  if (get<{ n: number }>('select count(*) n from documents')!.n >= 40) throw new Error('You can keep 40 documents. Remove one first.')
   let stored = '', mime = '', size = 0
   const filename = path.basename(d.filename || '')
   if (d.bytes) {
@@ -24,9 +25,9 @@ export function addDoc(d: NewDoc): number {
     if (d.bytes.length > MAX) throw new Error('That file is over 10 MB.')
     // kept in its own folder so the original name is what the company sees
     const dir = crypto.randomUUID()
-    fs.mkdirSync(path.join(FILES_DIR, dir), { recursive: true, mode: 0o700 })
+    fs.mkdirSync(path.join(filesDir(), dir), { recursive: true, mode: 0o700 })
     stored = path.join(dir, filename)
-    fs.writeFileSync(path.join(FILES_DIR, stored), d.bytes, { mode: 0o600 })
+    fs.writeFileSync(path.join(filesDir(), stored), d.bytes, { mode: 0o600 })
     mime = TYPES[ext]
     size = d.bytes.length
   } else if (d.kind === 'resume') throw new Error('Choose a file first.')
@@ -48,7 +49,7 @@ export function editDoc(id: number, d: Partial<Pick<Doc, 'title' | 'issuer' | 'i
 
 export function docFile(id: number) {
   const d = get<Doc & { stored: string }>('select * from documents where id = ?', id)
-  return d?.stored ? { ...d, path: path.join(FILES_DIR, d.stored) } : null
+  return d?.stored ? { ...d, path: path.join(filesDir(), d.stored) } : null
 }
 
 export function removeDoc(id: number) {

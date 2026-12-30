@@ -8,10 +8,12 @@
     "dev": "next dev -H 127.0.0.1 -p 4800",
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 4800",
-    "deploy": "npm run typecheck && NEXT_DIST_DIR=.next-job-hunt-live next build && systemctl --user restart job-hunt",
+    "deploy": "rm -rf .next/types .next-job-hunt-live/types && npm run typecheck && NEXT_DIST_DIR=.next-job-hunt-live next build && systemctl --user restart job-hunt",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\"",
-    "load-profile": "node scripts/load-profile.ts"
+    "load-profile": "node scripts/load-profile.ts",
+    "first-account": "node scripts/first-account.ts",
+    "reset-link": "node scripts/reset-link.ts"
   },
   "engines": {
     "node": ">=24"
@@ -24,13 +26,15 @@
     "next": "^16.5.3",
     "playwright-core": "^1.66.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/web-push": "^3.6.4",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3"
   }

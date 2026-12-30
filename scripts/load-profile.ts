@@ -1,12 +1,14 @@
-// Fills the profile from a JSON file: npm run load-profile -- data/my-profile.json
+// Fills the profile from a JSON file: npm run load-profile -- you@example.com data/my-profile.json
 import fs from 'node:fs'
 import path from 'node:path'
-import { getProfile, saveProfile, saveSettings, getSettings } from '../src/lib/db.ts'
+import { findPerson } from '../src/lib/accounts.ts'
+import { getProfile, saveProfile, saveSettings, getSettings, stayAs } from '../src/lib/db.ts'
 import { addDoc, listDocs, removeDoc, type NewDoc } from '../src/lib/docs.ts'
 import type { Profile, Search } from '../src/lib/types.ts'
 
-const file = process.argv[2]
-if (!file) throw new Error('Give the path of a JSON file. See profile.example.json')
+const [email, file] = process.argv.slice(2), id = findPerson(email || '')
+if (!id || !file) throw new Error('Give the email of an account and the path of a JSON file. See profile.example.json')
+stayAs(id)
 const { profile, search, documents = [] } = JSON.parse(fs.readFileSync(file, 'utf8')) as {
   profile: Partial<Profile>; search?: Partial<Search>; documents?: (Omit<NewDoc, 'bytes'> & { file?: string })[]
 }

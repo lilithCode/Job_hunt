@@ -117,8 +117,6 @@ export type Settings = {
   // 0 means no limit
   perCompany: number
   perCompanyDays: number
-  parallel: number
-  gapSeconds: number
   acceptTerms: boolean
   sendCoverLetter: boolean
   paused: boolean

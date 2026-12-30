@@ -1,8 +1,9 @@
 import { addDoc } from '@/lib/docs.ts'
 import { bad, ok } from '@/lib/http.ts'
+import { mine } from '@/lib/session.ts'
 import type { Doc } from '@/lib/types.ts'
 
-export async function POST(req: Request) {
+export const POST = mine(async (req) => {
   const f = await req.formData()
   const text = (k: string) => String(f.get(k) || '').trim()
   const file = f.get('file')
@@ -15,4 +16,4 @@ export async function POST(req: Request) {
   } catch (e) {
     return bad(e instanceof Error ? e.message : 'The file could not be saved.')
   }
-}
+})

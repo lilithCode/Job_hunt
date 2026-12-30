@@ -1,5 +1,6 @@
 import companies from '../../data/companies.json' with { type: 'json' }
-import { all, get, getSettings, run, transaction } from '../db.ts'
+import { all, asNobody, get, run, transaction } from '../db.ts'
+import { usedJobs, wanted } from '../people.ts'
 import { levelOf, minYears } from '../classify.ts'
 import { rolesOf } from '../roles.ts'
 import { dupeKey, htmlToText } from '../text.ts'
@@ -51,7 +52,7 @@ const addCompany = (ats: string, slug: string, name: string, origin: string, mis
 async function readFeeds() {
   // Keep the Himalayas source link separate from a supported employer apply URL.
   run(`update jobs set url = source_id where source = 'himalayas' and source_id like 'https://himalayas.app/%' and url != source_id`)
-  const s = getSettings()
+  const s = wanted()
   const last = new Map(all<{ name: string; checked_at: number; error: string }>('select name, checked_at, error from sources').map((r) => [r.name, r]))
   await Promise.all(FEEDS.map(async (f) => {
     const previous = last.get(f.id)
@@ -63,7 +64,7 @@ async function readFeeds() {
       if (previous) previous.checked_at = 0
     }
     const waitMinutes = previous?.error && isTemporaryFailure(previous.error) ? (f.retryEvery ?? Math.min(f.every, 15)) : f.every
-    if (s.offSources.includes(f.id) || Date.now() - (previous?.checked_at || 0) < waitMinutes * MINUTE) return
+    if (Date.now() - (previous?.checked_at || 0) < waitMinutes * MINUTE) return
     if (f.id === 'jsearch' && !s.rapidApiKey) return
     try {
       const { jobs, boards } = await f.fetch(s)
@@ -103,8 +104,7 @@ async function readBoard(c: Company) {
 }
 
 async function readBoards() {
-  const off = getSettings().offSources
-  await Promise.all((Object.keys(PACE) as Ats[]).filter((a) => !off.includes(a)).map(async (ats) => {
+  await Promise.all((Object.keys(PACE) as Ats[]).map(async (ats) => {
     const { every, lanes, wait } = PACE[ats]
     const due = all<Company>('select * from companies where ats = ? and missing = 0 and checked_at < ? order by checked_at', ats, Date.now() - every * MINUTE)
     if (!due.length) return
@@ -136,9 +136,9 @@ export function slugsFor(company: string, hints: string[] = []) {
 
 // looks for a company's own hiring page under each likely name, and reads it when found
 export async function lookUpCompany(company: string, hints: string[] = [], systems: Ats[] = ['greenhouse', 'ashby', 'lever']) {
-  const off = getSettings().offSources, found: { ats: Ats; slug: string }[] = []
+  const found: { ats: Ats; slug: string }[] = []
   for (const slug of slugsFor(company, hints)) {
-    for (const ats of systems.filter((a) => !off.includes(a))) {
+    for (const ats of systems) {
       const known = get<{ slug: string; missing: number }>('select slug, missing from companies where ats = ? and slug = ? collate nocase', ats, slug)
       if (known) { if (!known.missing) found.push({ ats, slug: known.slug }); continue }
       try {
@@ -160,7 +160,7 @@ export { himalayasSlug }
 
 // Greenhouse lists have no job text, so read it for the jobs that match the current search
 async function readDetails() {
-  const { roles } = getSettings().search
+  const { roles } = wanted().search
   if (!roles.length) return
   const todo = all<{ id: number; source_id: string }>(
     `select id, source_id from jobs where source = 'greenhouse' and detailed = 0 and closed = 0 and level != 'senior'
@@ -177,7 +177,7 @@ export function saveDetails(id: number, html: string) {
   run('update jobs set description = ?, min_years = ?, detailed = 1 where id = ?', text, minYears(text), id)
 }
 
-const state = globalThis as unknown as { jobHuntReading?: Promise<void>; levelsChecked?: boolean }
+const state = globalThis as unknown as { jobHuntReading?: Promise<void>; levelsChecked?: boolean; cleanedAt?: number; forcedAt?: number }
 
 // once per start, so saved jobs follow the current level rules
 function checkLevels() {
@@ -192,18 +192,31 @@ function checkLevels() {
 }
 
 export function refresh(force = false): Promise<void> {
-  return (state.jobHuntReading ??= (async () => {
+  return (state.jobHuntReading ??= asNobody(async () => {
     checkLevels()
     const known = get<{ n: number }>(`select count(*) n from companies where origin = 'list'`)!.n
     if (known < companies.length) transaction(() => { for (const [ats, slug, name] of companies) addCompany(ats, slug, name, 'list') })
-    // a manual refresh may read company pages again after 1 minute instead of 5
-    if (force) run(`update companies set checked_at = 0 where ats != 'workable' and checked_at < ?`, Date.now() - MINUTE)
+    // a manual refresh may read company pages again early, but not every time someone presses it
+    if (force && Date.now() - (state.forcedAt || 0) > 3 * MINUTE) {
+      state.forcedAt = Date.now()
+      run(`update companies set checked_at = 0 where ats != 'workable' and checked_at < ?`, Date.now() - MINUTE)
+    }
     await Promise.all([readFeeds(), readBoards()])
     // job board posts found on a company's own page become ready to send
     await (await import('../apply/find.ts')).resolveBoardJobs()
     await readDetails()
-    run('delete from jobs where posted_at < ? and id not in (select job_id from applications)', Date.now() - KEEP_DAYS * DAY)
-  })().finally(() => { state.jobHuntReading = undefined }))
+    cleanUp()
+  }).finally(() => { state.jobHuntReading = undefined }))
+}
+
+// once a day, old jobs nobody applied to
+function cleanUp() {
+  if (Date.now() - (state.cleanedAt || 0) < DAY) return
+  state.cleanedAt = Date.now()
+  const used = usedJobs()
+  transaction(() => {
+    for (const j of all<{ id: number }>('select id from jobs where posted_at < ?', Date.now() - KEEP_DAYS * DAY)) if (!used.has(j.id)) run('delete from jobs where id = ?', j.id)
+  })
 }
 
 export const isRefreshing = () => !!state.jobHuntReading

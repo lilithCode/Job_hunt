@@ -31,6 +31,8 @@ export function findJobs(s: Search, withTime = true): Match[] {
     where.push('(j.min_years is null or j.min_years <= ?)')
     params.push(s.maxYears)
   }
+  const off = getSettings().offSources
+  if (off.length) { where.push(`j.source not in (${off.map(() => '?').join(',')})`); params.push(...off) }
   if (s.remoteOnly) where.push('j.remote = 1')
   else if (s.onsiteCities?.length) {
     where.push(`(j.remote = 1 or ${s.onsiteCities.map(() => `lower(j.location) like '%' || lower(?) || '%'`).join(' or ')})`)

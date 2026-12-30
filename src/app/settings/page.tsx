@@ -2,19 +2,18 @@
 import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 import type { Settings } from '@/lib/types'
+import { AccountSettings } from '../account'
 import { call, plural, since, useApi } from '../api'
 import { PwaControls } from '../pwa'
 import { Heading, Loading, Notice, oops, toast } from '../ui'
 
 type Source = { id: string; label: string; home: string; every?: number; companies?: number; checked_at?: number; found?: number; error?: string }
-type Data = { settings: Omit<Settings, 'rapidApiKey' | 'search'>; hasKey: boolean; browser: string | null; sources: Source[] }
+type Data = { settings: Omit<Settings, 'rapidApiKey' | 'search'>; dailyMax: number; owner: boolean; email: string; hasKey: boolean; browser: string | null; sources: Source[] }
 
 const NUMBERS = [
   ['dailyLimit', 'Applications per day', ''],
   ['perCompany', 'Applications per company', '0 means no limit.'],
   ['perCompanyDays', 'Days before applying to a company again', ''],
-  ['parallel', 'Forms filled at the same time', ''],
-  ['gapSeconds', 'Seconds between applications', 'A short pause helps prevent hiring sites from blocking requests.'],
 ] as const
 
 export default function SettingsPage() {
@@ -37,7 +36,7 @@ export default function SettingsPage() {
         <h2 className="pb-1 text-base font-semibold tracking-tight">Application preferences</h2>
         <div className="divide-y divide-line">
         {NUMBERS.map(([k, label, hint]) => (
-          <label key={k} className="flex min-w-0 items-center justify-between gap-4 py-2.5"><span className="min-w-0 font-medium">{label}{hint && <span className="block max-w-prose text-[13px] font-normal text-soft">{hint}</span>}</span>
+          <label key={k} className="flex min-w-0 items-center justify-between gap-4 py-2.5"><span className="min-w-0 font-medium">{label}{(hint || k === 'dailyLimit') && <span className="block max-w-prose text-[13px] font-normal text-soft">{hint || `Up to ${data.dailyMax}.`}</span>}</span>
             <input key={s[k]} type="number" className="line mt-0! w-20! shrink-0 text-right tabular-nums" defaultValue={s[k]} onBlur={(e) => { if (Number(e.target.value) !== s[k]) void save({ [k]: Number(e.target.value) }) }} /></label>
         ))}
         <Switch on={s.acceptTerms} set={(v) => save({ acceptTerms: v })} label="Accept required privacy notices" hint="Only privacy acknowledgements are selected." />
@@ -45,30 +44,32 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      <section className="surface mt-3 p-4 @2xl:p-5">
+      {data.owner && <section className="surface mt-3 p-4 @2xl:p-5">
         <h2 className="text-base font-semibold tracking-tight">LinkedIn and Indeed feed</h2>
-        <p className="mt-0.5 max-w-prose text-[13px] text-soft">Optional job discovery via JSearch. Applications on LinkedIn and Indeed still need to be submitted on those sites.</p>
+        <p className="mt-0.5 max-w-prose text-[13px] text-soft">Only you see this. One JSearch key finds jobs for everyone. Applications on LinkedIn and Indeed still need to be submitted on those sites.</p>
         {!data.hasKey && <p className="mt-3 text-[13px] text-soft">Get a key from <a className="font-semibold text-fresh-deep underline underline-offset-4" href="https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch" target="_blank" rel="noreferrer">JSearch on RapidAPI</a>, then save it here.</p>}
         <form className="mt-4 flex max-w-xl items-end gap-3" onSubmit={(e) => { e.preventDefault(); void save({ rapidApiKey: key }); setKey('') }}>
           <label className="min-w-0 grow"><span className="text-[13px] text-soft">{data.hasKey ? 'A key is saved. Paste a new one to replace it' : 'JSearch key'}</span><input className="line" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} /></label>
           <button className="btn" disabled={!key.trim()}>Save key</button>
         </form>
         {data.hasKey && <button className="btn-text mt-1 -ml-2.5" onClick={() => save({ rapidApiKey: '' })}>Remove the key</button>}
-      </section>
+      </section>}
 
       <details className="surface group mt-3">
         <summary className="flex min-h-13 items-center justify-between gap-3 px-4 font-semibold @2xl:px-5"><span className="flex items-center gap-2">Job sources<span className="pill bg-ink/6 text-soft">{data.sources.length}</span></span><ChevronDown className="size-4 text-soft transition-transform group-open:rotate-180" aria-hidden /></summary>
-        <p className="border-t border-line px-4 pt-4 text-[13px] text-soft @2xl:px-5">Each source follows its own refresh schedule.</p>
+        <p className="border-t border-line px-4 pt-4 text-[13px] text-soft @2xl:px-5">Turn off a source to hide its jobs from your list.</p>
         <ul className="divide-y divide-line px-4 pb-1 @2xl:px-5">{data.sources.map((x) => {
           const on = !s.offSources.includes(x.id), needsKey = x.id === 'jsearch' && !data.hasKey
           return (
             <li key={x.id}>
               <Switch on={on && !needsKey} disabled={needsKey} set={(v) => save({ offSources: v ? s.offSources.filter((o) => o !== x.id) : [...s.offSources, x.id] })} label={x.label}
-                hint={needsKey ? 'Needs a key, see above' : x.error || [x.companies && plural(x.companies, 'company page'), x.checked_at ? `read ${since(x.checked_at)}, ${plural(x.found || 0, 'job')}` : 'not read yet', x.every && `every ${x.every < 60 ? `${x.every} minutes` : plural(x.every / 60, 'hour')}`].filter(Boolean).join(', ')} warn={!!x.error} />
+                hint={needsKey ? 'Not set up yet' : x.error || [x.companies && plural(x.companies, 'company page'), x.checked_at ? `read ${since(x.checked_at)}, ${plural(x.found || 0, 'job')}` : 'not read yet', x.every && `every ${x.every < 60 ? `${x.every} minutes` : plural(x.every / 60, 'hour')}`].filter(Boolean).join(', ')} warn={!!x.error} />
             </li>
           )
         })}</ul>
       </details>
+
+      <AccountSettings email={data.email} />
     </>
   )
 }

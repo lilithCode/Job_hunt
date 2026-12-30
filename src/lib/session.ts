@@ -1,0 +1,20 @@
+import { SESSION_DAYS, whoIs, type Person } from './accounts.ts'
+import { wake } from './awake.ts'
+import { asPerson } from './db.ts'
+import { bad } from './http.ts'
+
+export const COOKIE = 'jh'
+export const tokenOf = (req: Request) => req.headers.get('cookie')?.match(/(?:^|;\s*)jh=([\w-]+)/)?.[1]
+export function cookie(req: Request, token: string) {
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.get('host') || '')
+  return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? SESSION_DAYS * 86_400 : 0}${local ? '' : '; Secure'}`
+}
+
+// Every route that touches someone's data goes through here. A test checks that none is left out
+export const mine = <A extends unknown[]>(fn: (req: Request, me: Person, ...a: A) => Response | Promise<Response>) => async (req: Request, ...a: A): Promise<Response> => {
+  const me = whoIs(tokenOf(req))
+  if (!me) return bad('Log in first.', 401)
+  const out = await asPerson(me.id, () => fn(req, me, ...a))
+  if (req.method !== 'GET') wake(me.id)
+  return out
+}

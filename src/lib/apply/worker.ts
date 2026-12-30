@@ -1,6 +1,8 @@
 import path from 'node:path'
 import type { BrowserContext, Page } from 'playwright-core'
-import { all, FILES_DIR, get, getProfile, getSettings, run, SHOTS_DIR } from '../db.ts'
+import { all, asPerson, filesDir, get, getProfile, getSettings, person, run, shotsDir } from '../db.ts'
+import { allPeople, dailyMax } from '../accounts.ts'
+import { awake, wake } from '../awake.ts'
 import { countriesIn } from '../countries.ts'
 import { isOffLimits } from '../ats.ts'
 import { spawn } from 'node:child_process'
@@ -29,7 +31,7 @@ export function contextFor(job: Pick<Job, 'company' | 'title' | 'location'>): Ct
 
 export function resumeFile(): string | null {
   const d = get<{ stored: string; filename: string }>(`select stored, filename from documents where kind = 'resume' order by is_default desc, created_at desc limit 1`)
-  return d ? path.join(FILES_DIR, d.stored) : null
+  return d ? path.join(filesDir(), d.stored) : null
 }
 
 // Greenhouse tells us its questions up front, so jobs that need answers never open a browser
@@ -46,7 +48,7 @@ async function precheck(job: Job, ctx: Ctx) {
 
 async function shoot(page: Page, id: number) {
   const name = `${id}.jpg`
-  await page.screenshot({ path: path.join(SHOTS_DIR, name), type: 'jpeg', quality: 60, fullPage: true, timeout: 10_000 }).catch(() => {})
+  await page.screenshot({ path: path.join(shotsDir(), name), type: 'jpeg', quality: 60, fullPage: true, timeout: 10_000 }).catch(() => {})
   return name
 }
 
@@ -114,19 +116,22 @@ function closeJob(app: Application, job: Job) {
   setApp(app.id, { status: 'skipped', reason: 'This job is closed.' })
 }
 
+// the hiring sites see one server, so these are shared by everyone
+const LANES = Number(process.env.JOB_HUNT_LANES) || 3, GAP = (Number(process.env.JOB_HUNT_GAP) || 8) * 1000
 const lastStart = new Map<string, number>()
 
-// newest job first, with a pause between applications to the same hiring system
-function takeNext(): { app: Application; job: Job } | null {
+// newest job first, with a pause between applications to the same hiring system. 'later' means something is still waiting
+function takeNext(): { app: Application; job: Job } | 'later' | null {
   const s = getSettings()
-  if (s.paused || appliedToday() >= s.dailyLimit) return null
+  if (s.paused || appliedToday() >= Math.min(s.dailyLimit, dailyMax(person()))) return null
   const busy = new Set(all<{ company: string }>(`select j.company from applications a join jobs j on j.id = a.job_id where a.status = 'running'`).map((r) => r.company))
-  const rows = all<{ id: number; job_id: number; ats: string; company: string }>(
-    `select a.id, a.job_id, j.ats, j.company from applications a join jobs j on j.id = a.job_id where a.status = 'queued' and a.assist = 0 and a.created_at <= ? order by j.posted_at desc limit 200`, Date.now() - UNDO_MS)
+  const rows = all<{ id: number; job_id: number; ats: string; company: string; created_at: number }>(
+    `select a.id, a.job_id, j.ats, j.company, a.created_at from applications a join jobs j on j.id = a.job_id where a.status = 'queued' and a.assist = 0 order by j.posted_at desc limit 200`)
+  if (!rows.length) return null
   const now = Date.now()
   // a job board post only looks the company up, so it doesn't wait for a hiring system
-  const next = rows.find((r) => !busy.has(r.company) && (!r.ats || now - (lastStart.get(r.ats) || 0) >= s.gapSeconds * 1000))
-  if (!next) return null
+  const next = rows.find((r) => r.created_at <= now - UNDO_MS && !busy.has(r.company) && (!r.ats || now - (lastStart.get(r.ats) || 0) >= GAP))
+  if (!next) return 'later'
   if (next.ats) lastStart.set(next.ats, now)
   setApp(next.id, { status: 'running', step: 'filling' })
   return { app: get<Application>('select * from applications where id = ?', next.id)!, job: get<Job>('select * from jobs where id = ?', next.job_id)! }
@@ -226,8 +231,9 @@ const finish = (id: number, confirmed = false) => setApp(id, {
 
 export async function assist(app: Application, job: Job) {
   const name = `jh${crypto.randomUUID().replaceAll('-', '')}`
+  const me = person()
   const c = await openWindow(async (w) => {
-    await w.exposeBinding(name, async ({ page }, what: string) => {
+    await w.exposeBinding(name, ({ page }, what: string) => asPerson(me, async () => {
       const id = pageApp.get(page)
       if (!id || isOffLimits(page.url())) return 'Not available here'
       if (what === 'info') {
@@ -236,7 +242,7 @@ export async function assist(app: Application, job: Job) {
       }
       if (what === 'done') { finish(id); return 'Marked as submitted' }
       return fillPage(page, id).catch(() => 'Could not fill this page')
-    })
+    }))
     await w.addInitScript(HELPER(name))
     // links that open in a new tab still belong to the same job
     w.on('page', async (p) => { const from = await p.opener(); const id = from && pageApp.get(from); if (id) pageApp.set(p, id) })
@@ -280,24 +286,42 @@ export function startWorker() {
   if (store.jobHuntWorker) return
   store.jobHuntWorker = true
   // left over from the last time the app was closed
-  run(`update applications set status = 'needs_you', step = 'unconfirmed', reason = ? where status = 'running' and step = 'sending'`, REASONS.unconfirmed)
-  run(`update applications set status = 'queued', step = '' where status = 'running'`)
-  // Upgrade old blocked-site messages in place. Keep the application history so it can be rechecked.
-  run(`update applications set reason = ? where status = 'needs_you' and (reason like '%blocks automatic tools%' or reason like '%can''t send by itself%')`,
-    'No supported company page was found. Recheck the company page or apply on the job site yourself.')
+  for (const id of allPeople()) asPerson(id, () => {
+    run(`update applications set status = 'needs_you', step = 'unconfirmed', reason = ? where status = 'running' and step = 'sending'`, REASONS.unconfirmed)
+    run(`update applications set status = 'queued', step = '' where status = 'running'`)
+  })
 
-  let active = 0, idleSince = 0
-  const tick = async () => {
+  let active = 0, idleSince = 0, scanned = 0
+  const start = (me: string, app: Application, job: Job) => {
+    active++
+    void (job.ats ? applyOnce : viaCompany)(app, job).catch((e) => setApp(app.id, { status: 'failed', reason: String(e) }))
+      // the account may have been deleted meanwhile
+      .catch(() => {}).finally(() => { active--; wake(me) })
+  }
+  // one application for one person. True when something was started
+  const turn = (me: string) => {
     for (const app of all<Application>('select * from applications where assist = 1')) {
       setApp(app.id, { assist: 0 })
       const job = get<Job>('select * from jobs where id = ?', app.job_id)!
       assist(app, job).catch((e) => setApp(app.id, { reason: `The window could not be opened. ${String(e.message).split('\n')[0]}` }))
     }
-    while (active < getSettings().parallel) {
-      const next = takeNext()
-      if (!next) break
-      active++
-      ;(next.job.ats ? applyOnce : viaCompany)(next.app, next.job).catch((e) => setApp(next.app.id, { status: 'failed', reason: String(e) })).finally(() => { active-- })
+    const next = takeNext()
+    awake.delete(me)
+    // to the back of the line, so one long queue can't hold up everyone else
+    if (next) awake.add(me)
+    if (!next || next === 'later') return false
+    start(me, next.app, next.job)
+    return true
+  }
+  const tick = async () => {
+    // a new day or a missed change
+    if (Date.now() - scanned > 300_000) { scanned = Date.now(); allPeople().forEach(wake) }
+    for (let more = true; more && active < LANES;) {
+      more = false
+      for (const me of [...awake]) {
+        if (active >= LANES) break
+        try { more = asPerson(me, () => turn(me)) || more } catch (e) { awake.delete(me); console.error('queue', e) }
+      }
     }
     if (active) idleSince = 0
     else if (!idleSince) idleSince = Date.now()

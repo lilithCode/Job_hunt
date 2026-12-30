@@ -4,9 +4,10 @@ import { findCompanyPost } from '@/lib/apply/find.ts'
 import { resumeFile, siteName } from '@/lib/apply/worker.ts'
 import { bad, ok } from '@/lib/http.ts'
 import { enqueue, UNDO_MS } from '@/lib/queue.ts'
+import { mine } from '@/lib/session.ts'
 import type { Job } from '@/lib/types.ts'
 
-export async function POST(req: Request) {
+export const POST = mine(async (req) => {
   const { ids, open } = (await req.json()) as { ids?: number[]; open?: number }
   const p = getProfile()
   if (!p.firstName || !p.lastName || !p.email) return bad('Add your name and email to your profile first.')
@@ -30,4 +31,4 @@ export async function POST(req: Request) {
   run(`insert into applications (job_id, status, reason, assist, created_at, updated_at) values (?, 'needs_you', ?, ?, ?, ?)
        on conflict (job_id) do update set status = 'needs_you', reason = excluded.reason, assist = excluded.assist, updated_at = excluded.updated_at`, job.id, reason, outside ? 0 : 1, now, now)
   return ok({ link: outside ? link : null })
-}
+})
