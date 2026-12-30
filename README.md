@@ -2,7 +2,7 @@
 
 I made this so I don't have to fill the same job form again and again.
 
-You add your details and resume once, pick the kind of job you want, and it applies to the newest remote jobs for you, from any country.
+You add your details and resume once, pick the kind of job you want, and it finds recent remote jobs from any country. The default age filter is one hour.
 
 It runs on your own laptop. Your resume and details stay in the `data` folder, which never gets pushed to GitHub.
 
@@ -25,12 +25,46 @@ Then open http://localhost:4800
 
 You get 10 seconds to undo before anything is sent.
 
+In **Settings**, use **Add to browser** to install Job Hunt and turn on notifications. While the app is running and open in a browser tab, it checks for alerts every 15 seconds. Each job source has its own refresh interval in Settings, so alert speed depends on the source.
+
+## Keep it running all day (Linux)
+
+Save this as `~/.config/systemd/user/job-hunt.service` and change the folder to yours:
+
+```ini
+[Unit]
+Description=Job Hunt
+
+[Service]
+WorkingDirectory=%h/Job_hunt
+Environment=NEXT_DIST_DIR=.next-job-hunt-live
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 4800
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+```
+
+Then run:
+
+```bash
+systemctl --user enable job-hunt
+npm run deploy
+```
+
+Run `npm run deploy` again after every change.
+
+To open it on your phone, use [Tailscale](https://tailscale.com) and add `Environment=JOB_HUNT_HOST=your-laptop.your-tailnet.ts.net:8443` to the file. Never put the app on a public address. It has no login and it holds your personal details.
+
 ## Where the jobs come from
 
 - **Company job pages** on Greenhouse, Lever, Ashby and Workable. These get filled and sent for you.
 - **Job sites** like We Work Remotely, Remote OK, Remotive, Himalayas and Jobicy. In the background the app looks for the same job on the company's own page. When it finds it, the job moves to **Ready to send**. The rest stay under **Apply yourself**, where you open them and mark them as applied.
+- An older job under **Needs you** can be checked again with **Recheck company page** if its company has since added a supported application page.
 - Himalayas and Jobicy block automatic tools, so their jobs open in your normal browser.
-- **LinkedIn and Indeed** don't allow bots, so you only get a search link for them. Add a free JSearch key in Settings and their jobs show up in the list too.
+- **LinkedIn and Indeed** don't allow unauthorized bots. Add a free JSearch key in Settings to see some listings from these and other sites through Google Jobs. JSearch checks every four hours on its free plan; open the job's source link and apply yourself.
+- **Wellfound, Remote.co and FlexJobs** are available as direct links under **Apply yourself**. Job Hunt doesn't collect listings from these sites, so use their own job alerts for new-post notifications.
 
 ## Good to know
 
