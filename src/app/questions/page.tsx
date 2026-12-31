@@ -11,7 +11,7 @@ type Saved = Omit<Missing, 'hint'> & { answer: string }
 type Data = { open: Open[]; saved: Saved[] }
 
 export default function Questions() {
-  const { data, error, load } = useApi<Data>('questions', 4000)
+  const { data, error, load } = useApi<Data>('questions', 30_000)
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [find, setFind] = useState('')
   const ready = Object.entries(draft).filter(([, v]) => v !== undefined)

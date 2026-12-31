@@ -5,6 +5,7 @@ import { asPerson, get, person, readKv, run, writeKv } from './db.ts'
 import { lock, unlock } from './secret.ts'
 import { htmlToText } from './text.ts'
 import { saveMail } from './track.ts'
+import { stopped as resting } from './usage.ts'
 
 const DAY = 86_400_000, EVERY = 5 * 60_000
 // last is the newest email already read, so each one is read once
@@ -90,7 +91,7 @@ export async function readMail() {
 export function startMail() {
   if (store.jobHuntMail) return
   store.jobHuntMail = true
-  const all = async () => { for (const id of allPeople()) await asPerson(id, readMail).catch((e) => console.error('mail', (e as Error).message)) }
+  const all = async () => { if (!resting()) for (const id of allPeople()) await asPerson(id, readMail).catch((e) => console.error('mail', (e as Error).message)) }
   void all()
   setInterval(() => void all(), EVERY)
 }

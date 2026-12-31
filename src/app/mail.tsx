@@ -7,7 +7,7 @@ import { Notice, oops, toast } from './ui'
 const A = ({ href, children }: { href: string; children: string }) => <a className="font-semibold text-fresh-deep underline underline-offset-4" href={href} target="_blank" rel="noreferrer">{children}</a>
 
 export function MailSettings({ email }: { email: string }) {
-  const { data, load } = useApi<MailState & { allowed: boolean }>('mail', 5000)
+  const { data, load } = useApi<MailState & { allowed: boolean }>('mail', (d) => (d?.reading ? 5000 : 60_000))
   const ready = !!data
   // the Tracking page links here
   useEffect(() => { if (ready && location.hash === '#email') document.getElementById('email')?.scrollIntoView({ block: 'center' }) }, [ready])

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { allowed } from './lib/gate.ts'
 
-const OPEN = /^\/(login|signup|reset|privacy)$/
+const OPEN = /^\/(login|signup|reset|privacy|resting)$/
 
 // The app holds personal data and can send applications, so other websites must not be able to call it
 export function proxy(req: NextRequest) {

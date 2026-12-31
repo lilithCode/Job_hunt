@@ -3,6 +3,7 @@ import type { BrowserContext, Page } from 'playwright-core'
 import { all, asPerson, filesDir, get, getProfile, getSettings, person, run, shotsDir } from '../db.ts'
 import { allPeople, dailyMax } from '../accounts.ts'
 import { awake, wake } from '../awake.ts'
+import { stopped } from '../usage.ts'
 import { countriesIn } from '../countries.ts'
 import { isOffLimits } from '../ats.ts'
 import { spawn } from 'node:child_process'
@@ -123,7 +124,7 @@ const lastStart = new Map<string, number>()
 // newest job first, with a pause between applications to the same hiring system. 'later' means something is still waiting
 function takeNext(): { app: Application; job: Job } | 'later' | null {
   const s = getSettings()
-  if (s.paused || appliedToday() >= Math.min(s.dailyLimit, dailyMax(person()))) return null
+  if (s.paused || stopped() || appliedToday() >= Math.min(s.dailyLimit, dailyMax(person()))) return null
   const busy = new Set(all<{ company: string }>(`select j.company from applications a join jobs j on j.id = a.job_id where a.status = 'running'`).map((r) => r.company))
   const rows = all<{ id: number; job_id: number; ats: string; company: string; created_at: number }>(
     `select a.id, a.job_id, j.ats, j.company, a.created_at from applications a join jobs j on j.id = a.job_id where a.status = 'queued' and a.assist = 0 order by j.posted_at desc limit 200`)

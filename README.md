@@ -86,6 +86,7 @@ To open it on your phone, use [Tailscale](https://tailscale.com) and add `Enviro
 - A job only counts as applied when the site says it got it.
 - Captchas are left for you.
 - One role posted for many countries is sent once.
+- On a free server, **Free limits** in Settings shows how much of the Oracle and Vercel free plans is used. Near a limit the app stops by itself, and starts again when it refills.
 - **Apply automatically** in Settings sends new matches as soon as they are found, without asking. It is off until you turn it on, and it follows your filters and limits.
 - By default it sends up to 25 a day and 2 per company every 90 days. You can change this in Settings. The count on the Apply button already leaves out what goes over these limits.
 

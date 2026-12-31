@@ -4,7 +4,11 @@ export async function register() {
   const { startAlerts } = await import('./lib/alerts.ts')
   const { startAuto } = await import('./lib/auto.ts')
   const { startMail } = await import('./lib/mail.ts')
+  const { ownerId } = await import('./lib/accounts.ts')
+  const { startUsage } = await import('./lib/usage.ts')
   const { refresh } = await import('./lib/sources/index.ts')
+  // first, so a resting app doesn't start working
+  startUsage(ownerId)
   startWorker()
   startAlerts()
   startAuto()

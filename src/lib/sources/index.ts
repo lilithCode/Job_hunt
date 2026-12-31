@@ -4,6 +4,7 @@ import { usedJobs, wanted } from '../people.ts'
 import { levelOf, minYears } from '../classify.ts'
 import { rolesOf } from '../roles.ts'
 import { dupeKey, htmlToText } from '../text.ts'
+import { stopped } from '../usage.ts'
 import type { Ats, RawJob } from '../types.ts'
 import { FEEDS } from './feeds.ts'
 import { getGreenhouseJob, READERS } from './boards.ts'
@@ -192,6 +193,7 @@ function checkLevels() {
 }
 
 export function refresh(force = false): Promise<void> {
+  if (stopped()) return Promise.resolve()
   return (state.jobHuntReading ??= asNobody(async () => {
     checkLevels()
     const known = get<{ n: number }>(`select count(*) n from companies where origin = 'list'`)!.n

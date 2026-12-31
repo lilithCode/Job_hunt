@@ -10,7 +10,8 @@ import { PwaControls } from '../pwa'
 import { Heading, Loading, Notice, oops, toast } from '../ui'
 
 type Source = { id: string; label: string; home: string; every?: number; companies?: number; checked_at?: number; found?: number; error?: string }
-type Data = { settings: Omit<Settings, 'rapidApiKey' | 'search'>; dailyMax: number; owner: boolean; email: string; hasKey: boolean; browser: string | null; sources: Source[] }
+type Limits = { guard: boolean; disk: { used: number; total: number; share: number }; meters: { id: string; label: string; month: boolean; limit: number; stop: number; used: number }[] }
+type Data = { settings: Omit<Settings, 'rapidApiKey' | 'search'>; dailyMax: number; owner: boolean; email: string; hasKey: boolean; browser: string | null; limits: Limits | null; sources: Source[] }
 
 const NUMBERS = [
   ['dailyLimit', 'Applications per day', ''],
@@ -19,7 +20,7 @@ const NUMBERS = [
 ] as const
 
 export default function SettingsPage() {
-  const { data, error, load, setData } = useApi<Data>('settings', 10_000)
+  const { data, error, load, setData } = useApi<Data>('settings', 60_000)
   const [key, setKey] = useState('')
   if (!data) return <Loading title="Settings" error={error} />
   const s = data.settings
@@ -86,8 +87,34 @@ export default function SettingsPage() {
         })}</ul>
       </details>
 
+      {data.limits && <section id="limits" className="surface mt-3 scroll-mt-20 px-4 pt-4 pb-1 @2xl:px-5">
+        <h2 className="text-base font-semibold tracking-tight">Free limits</h2>
+        <p className="mt-0.5 max-w-prose text-[13px] text-soft">What your server and public link use of the free Oracle and Vercel plans. Only you see this.</p>
+        <ul className="mt-4 grid gap-x-8 gap-y-5 pb-4 @2xl:grid-cols-2">
+          {data.limits.meters.map((m) => <Meter key={m.id} label={m.label} share={m.used / m.limit} mark={m.stop} about={`${m.id === 'hits' ? `${m.used.toLocaleString('en')} of ${m.limit.toLocaleString('en')}` : `${gb(m.used)} of ${gb(m.limit)}`} ${m.month ? 'this month' : 'in the last 30 days'}`} />)}
+          <Meter label="Server disk" share={data.limits.disk.share} about={`${gb(data.limits.disk.used)} of ${gb(data.limits.disk.total)}, shared with your other projects`} />
+        </ul>
+        <div className="border-t border-line"><Switch on={data.limits.guard} set={async (on) => { try { await call('settings', 'PUT', { guard: on }); toast(on ? 'On. It stops by itself near a limit.' : 'Off. Nothing stops by itself.') } catch (e) { oops(e) } await load() }} label="Stop by itself near a limit" hint="It stops at the mark on each bar, tells you, and starts again when the limit refills." /></div>
+      </section>}
+
       <AccountSettings email={data.email} />
     </>
+  )
+}
+
+const gb = (n: number) => (n >= 1e12 ? `${n / 1e12} TB` : `${(n / 1e9).toLocaleString('en', { maximumFractionDigits: n < 1e10 ? 2 : 0 })} GB`)
+
+function Meter({ label, share, mark, about }: { label: string; share: number; mark?: number; about: string }) {
+  const part = Math.min(1, share), high = share >= (mark ?? 0.9) - 0.2, text = share > 0 && share < 0.01 ? 'under 1%' : `${Math.round(share * 100)}%`
+  return (
+    <li>
+      <p className="flex items-baseline justify-between gap-3"><span className="font-medium">{label}</span><span className={`text-[13px] font-semibold tabular-nums ${high ? 'text-wait' : ''}`}>{text}</span></p>
+      <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)} className="relative mt-1.5 h-2 rounded-full bg-line">
+        <span className={`block h-full min-w-2 rounded-full ${high ? 'bg-wait' : 'bg-cta'}`} style={{ width: `${part * 100}%` }} />
+        {mark && <span className="absolute -inset-y-1 w-0.5 rounded bg-soft" style={{ left: `${mark * 100}%` }} aria-hidden />}
+      </div>
+      <p className="mt-1.5 text-xs text-soft">{about}</p>
+    </li>
   )
 }
 

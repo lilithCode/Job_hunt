@@ -7,16 +7,20 @@ export async function call<T = unknown>(path: string, method = 'GET', body?: unk
   const data = await r.json().catch(() => ({}))
   // logged out on another device or after 30 days
   if (r.status === 401) location.href = '/login'
+  // close to a free limit, see lib/usage.ts
+  if (r.status === 503) location.href = '/resting'
   if (!r.ok) throw new Error(data.error || 'The app did not answer. Check that it is still running.')
   return data
 }
 
-// loads data and, with `every`, keeps it up to date while the tab is visible
-export function useApi<T>(path: string, every = 0) {
+// loads data and, with `every`, keeps it up to date while the tab is visible. Every call counts for the free limits, so ask often only while something moves
+export function useApi<T>(path: string, every: number | ((d: T | null) => number) = 0) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState('')
-  const last = useRef('')
+  const last = useRef(''), at = useRef(0)
+  const wait = typeof every === 'number' ? every : every(data)
   const load = useCallback(async () => {
+    at.current = Date.now()
     try {
       const d = await call<T>(path), text = JSON.stringify(d)
       if (text !== last.current) { last.current = text; setData(d) }
@@ -24,11 +28,14 @@ export function useApi<T>(path: string, every = 0) {
     } catch (e) { setError((e as Error).message) }
   }, [path])
   useEffect(() => {
-    void load()
-    if (!every) return
-    const t = setInterval(() => { if (!document.hidden) void load() }, every)
-    return () => clearInterval(t)
-  }, [load, every])
+    if (!at.current) void load()
+    if (!wait) return
+    const look = () => { if (!document.hidden && Date.now() - at.current >= wait - 100) void load() }
+    const t = setInterval(look, wait)
+    // back on this tab after a while
+    document.addEventListener('visibilitychange', look)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', look) }
+  }, [load, wait])
   return { data, error, load, setData }
 }
 

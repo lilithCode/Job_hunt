@@ -24,7 +24,7 @@ const day = (t: number) => new Date(t).toLocaleDateString('en', { day: 'numeric'
 const QUIET = 14 * 86_400_000
 
 export default function Tracking() {
-  const { data, error, load } = useApi<Data>('tracking', 5000)
+  const { data, error, load } = useApi<Data>('tracking', (d) => (d?.mail.reading ? 5000 : 60_000))
   const [tab, setTab] = useState('all')
   if (!data) return <Loading title="Tracking" error={error} />
   const { list, unsure, mail } = data

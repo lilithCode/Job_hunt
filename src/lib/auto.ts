@@ -1,8 +1,10 @@
 import { allPeople } from './accounts.ts'
 import { resumeFile } from './apply/worker.ts'
+import { wake } from './awake.ts'
 import { asPerson, get, getProfile, getSettings, readKv, saveSettings, writeKv } from './db.ts'
 import { enqueue } from './queue.ts'
 import { findJobs } from './search.ts'
+import { stopped } from './usage.ts'
 
 const MINUTE = 60_000, DAY = 24 * 60 * MINUTE
 
@@ -28,7 +30,7 @@ export function turnAuto(on: boolean) {
 // puts new matches in the queue for this person
 export function applyNew(now = Date.now()) {
   const s = getSettings()
-  if (!s.autoApply || s.paused || notReady()) return 0
+  if (!s.autoApply || s.paused || stopped() || notReady()) return 0
   const { since = now, done = [] } = readKv<Auto>('auto'), old = new Set(done)
   // a day at most, so new filters or a long stop don't send a pile at once
   const from = Math.max(since, now - DAY)
@@ -49,7 +51,7 @@ export function startAuto() {
   store.jobHuntAuto = true
   setInterval(() => {
     for (const id of allPeople()) {
-      try { asPerson(id, () => applyNew()) } catch (e) { console.error('auto apply', e) }
+      try { if (asPerson(id, () => applyNew())) wake(id) } catch (e) { console.error('auto apply', e) }
     }
   }, MINUTE)
 }

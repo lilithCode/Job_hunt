@@ -6,7 +6,7 @@ import type { Match } from '@/lib/search'
 import type { Level, Search } from '@/lib/types'
 import { sourceLabel } from '@/lib/source-label'
 import { ago, call, openJob, plural, shortPlace, since, useApi } from './api'
-import type { Status } from './nav'
+import { useStatus, type Status } from './nav'
 import { Empty, Heading, Loading, oops, Strip, toast } from './ui'
 
 type Role = { id: string; label: string; query: string }
@@ -20,8 +20,8 @@ const LEVELS: [Level, string][] = [['intern', 'Internships'], ['junior', 'Junior
 type Tab = 'ready' | 'yourself'
 
 export default function Jobs() {
-  const { data, error, load, setData } = useApi<Results>('search', 60_000)
-  const status = useApi<Status>('status', 3000).data
+  const { data, error, load, setData } = useApi<Results>('search', 300_000)
+  const { data: status, load: lookAgain } = useStatus()
   const me = useApi<{ profile: { country: string } }>('profile').data
   const [open, setOpen] = useState<'' | 'roles' | 'level' | 'place'>('')
   const [off, setOff] = useState<Set<number>>(new Set())
@@ -53,7 +53,7 @@ export default function Jobs() {
       // kept for Undo, because queued jobs leave the list right away
       const ids = chosen.map((j) => j.id)
       setSending({ ...await call<Queued>('apply', 'POST', { ids }), ids })
-      await load()
+      await Promise.all([load(), lookAgain()])
     } catch (e) {
       toast(<>{(e as Error).message} <Link href="/profile" className="underline underline-offset-4">Open your profile</Link></>, true)
     } finally { setBusy(false) }
@@ -82,7 +82,7 @@ export default function Jobs() {
   return (
     <>
       <Heading title="Jobs" about="Fresh roles, matched to your preferences." extra={<><span className="pill border border-line-strong bg-sheet text-fresh-deep">{data.jobs.length.toLocaleString('en')} {data.jobs.length === 1 ? 'match' : 'matches'}</span>{status && <Link href="/settings#auto" className={`pill ${status.auto ? 'bg-sent-wash text-sent' : 'border border-line-strong text-soft'}`}><Zap className="size-3" aria-hidden />Auto apply {status.auto ? 'on' : 'off'}</Link>}</>}>
-        <button className="btn" disabled={reading} onClick={async () => { try { await call('refresh', 'POST'); toast('Looking for fresh jobs now.') } catch (e) { oops(e) } }}>
+        <button className="btn" disabled={reading} onClick={async () => { try { await call('refresh', 'POST'); await lookAgain(); toast('Looking for fresh jobs now.') } catch (e) { oops(e) } }}>
           <RefreshCw className={`size-4 ${reading ? 'animate-spin' : ''}`} aria-hidden />{reading ? 'Checking…' : 'Refresh jobs'}
         </button>
       </Heading>

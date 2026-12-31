@@ -2,21 +2,26 @@
 import { BriefcaseBusiness, CircleHelp, Menu, Moon, PanelLeft, Radar, Send, Settings, Sun, UserRound, X, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react'
 import { since, useApi } from './api'
 import { Logo, Mark } from './logo'
 
-export type Status = { email: string; counts: Record<string, number>; questions: number; replies: number; paused: boolean; auto: boolean; reading: boolean; jobs: number; readAt: number }
+export type Status = { email: string; counts: Record<string, number>; questions: number; replies: number; paused: boolean; auto: boolean; reading: boolean; rest: { all: boolean; link: boolean; back: string }; jobs: number; readAt: number }
 
 const MAIN: [string, string, LucideIcon][] = [['Jobs', '/', BriefcaseBusiness], ['Applications', '/applications', Send], ['Tracking', '/tracking', Radar], ['Questions', '/questions', CircleHelp]]
 const MORE: [string, string, LucideIcon][] = [['Profile', '/profile', UserRound], ['Settings', '/settings', Settings]]
 
 export function Shell({ children }: { children: ReactNode }) {
-  return /^\/(login|signup|reset|privacy)$/.test(usePathname()) ? children : <Frame>{children}</Frame>
+  return /^\/(login|signup|reset|privacy|resting)$/.test(usePathname()) ? children : <Frame>{children}</Frame>
 }
 
+// asked once here, and shared with the pages
+const Now = createContext<{ data: Status | null; load: () => Promise<void> }>({ data: null, load: async () => {} })
+export const useStatus = () => useContext(Now)
+const moving = (s: Status | null) => (s && !s.paused && (s.counts.queued || s.counts.running) ? 4000 : s?.reading ? 15_000 : 30_000)
+
 function Frame({ children }: { children: ReactNode }) {
-  const { data, error } = useApi<Status>('status', 3000)
+  const { data, error, load } = useApi<Status>('status', moving)
   const menu = useRef<HTMLDialogElement>(null)
   const waiting = (data?.questions || 0) + (data?.counts.needs_you || 0) + (data?.replies || 0)
 
@@ -36,6 +41,7 @@ function Frame({ children }: { children: ReactNode }) {
 
       <div className="min-w-0 grow">
         <header className="topbar sticky top-0 z-30">
+          {(data?.rest.all || data?.rest.link) && <p role="status" className="bg-wait-wash px-4 py-2 text-center text-[13px] text-wait">{data.rest.all ? 'Job Hunt stopped to stay in the free limit.' : 'The public link is closed for visitors to stay in the free limit.'} It starts again by itself around {data.rest.back}. <Link href="/settings#limits" className="underline underline-offset-4">See the limits</Link></p>}
           {error && <p role="alert" className="bg-bad-wash px-4 py-2 text-center text-bad">{error}</p>}
           <div className="flex h-14 items-center gap-1.5 px-4 sm:px-6 lg:px-8">
             <button className="btn-icon relative -ml-2.5 md:hidden" aria-label="Open menu" onClick={() => menu.current?.showModal()}>
@@ -52,7 +58,7 @@ function Frame({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
-        <main className="@container mx-auto w-full max-w-6xl px-4 pt-2 pb-10 sm:px-6 lg:px-8">{children}</main>
+        <main className="@container mx-auto w-full max-w-6xl px-4 pt-2 pb-10 sm:px-6 lg:px-8"><Now.Provider value={{ data, load }}>{children}</Now.Provider></main>
       </div>
     </div>
   )

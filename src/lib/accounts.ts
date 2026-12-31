@@ -98,6 +98,7 @@ export function whoIs(token: string | undefined): Person | null {
 export const logOut = (token: string) => void db().prepare('delete from sessions where token = ?').run(hashed(token))
 
 export const allPeople = () => (db().prepare('select id from people').all() as { id: string }[]).map((p) => p.id)
+export const ownerId = () => (db().prepare('select id from people where owner = 1 limit 1').get() as { id: string } | undefined)?.id
 export const findPerson = (email: string) => (db().prepare('select id from people where email = ?').get(tidy(email)) as { id: string } | undefined)?.id
 export const dailyMax = (id: string) => (db().prepare('select daily_max n from people where id = ?').get(id) as { n: number } | undefined)?.n ?? 0
 

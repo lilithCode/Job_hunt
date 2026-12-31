@@ -20,7 +20,7 @@ const LOOK: Record<string, [string, string]> = {
 }
 
 export default function Applications() {
-  const { data, error, load } = useApi<Data>('applications', 2500)
+  const { data, error, load } = useApi<Data>('applications', (d) => (d && !d.paused && d.list.some((r) => ['queued', 'running'].includes(r.status)) ? 3000 : 30_000))
   const [tab, setTab] = useState('all')
   const [show, setShow] = useState(100)
   if (!data) return <Loading title="Applications" error={error} />
