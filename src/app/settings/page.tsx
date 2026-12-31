@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { Settings } from '@/lib/types'
 import { AccountSettings } from '../account'
 import { call, plural, since, useApi } from '../api'
+import { MailSettings } from '../mail'
 import { PwaControls } from '../pwa'
 import { Heading, Loading, Notice, oops, toast } from '../ui'
 
@@ -31,6 +32,7 @@ export default function SettingsPage() {
       {!data.browser && <Notice>Chrome was not found, so the app can't fill forms. Install Google Chrome, then restart the app.</Notice>}
 
       <PwaControls />
+      <MailSettings email={data.email} />
 
       <section className="surface mt-3 px-4 pt-4 pb-1 @2xl:px-5">
         <h2 className="pb-1 text-base font-semibold tracking-tight">Application preferences</h2>

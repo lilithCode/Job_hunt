@@ -50,7 +50,7 @@ export default function Applications() {
 
       <details className="group mt-2 text-[13px] text-soft">
         <summary className="btn-text -ml-2.5">How status works<ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden /></summary>
-        <p className="mt-1 max-w-2xl">“Submitted” means the form was sent. Review and rejection updates appear only when an employer provides them. A closed job does not tell you the outcome.</p>
+        <p className="mt-1 max-w-2xl">“Submitted” means the form was sent. What the company answers is on the <Link href="/tracking" className="underline underline-offset-4">Tracking</Link> page. A closed job does not tell you the outcome.</p>
       </details>
 
       <div className="mt-2">
@@ -96,11 +96,11 @@ function Item({ r, act, load }: { r: Row; act: (a: string, ids?: number[]) => vo
       {(mine || sent.length > 0 || r.shot || r.status !== 'applied' || r.closed === 1) && (
         <div className="flex flex-wrap items-center gap-2 empty:hidden @md:col-span-2">
           {r.status === 'needs_answers' && <Link href="/questions" className="btn btn-main">Answer</Link>}
-          {mine && <button className="btn" onClick={window_}>{r.outside ? 'Open' : 'Open and fill'}</button>}
+          {mine && <button className="btn" onClick={window_}>{r.outside ? 'Open and fill it myself' : 'Open and fill'}</button>}
           {recheck && <button className="btn" onClick={() => act('retry', [r.id])}>Recheck company page</button>}
           {['needs_you', 'failed'].includes(r.status) && <button className="btn" onClick={() => act('applied', [r.id])}>Mark as submitted</button>}
           <span className="-ml-2.5 flex flex-wrap empty:hidden">
-            {['failed', 'needs_you'].includes(r.status) && !recheck && !again && !r.outside && <button className="btn-text" onClick={() => act('retry', [r.id])}>Try again</button>}
+            {['failed', 'needs_you'].includes(r.status) && !recheck && !again && (!!r.ats || !r.outside) && <button className="btn-text" onClick={() => act('retry', [r.id])}>Try again</button>}
             {sent.length > 0 && <button className="btn-text" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'See'} what was filled in</button>}
             {r.shot && <a className="btn-text" href={`/api/shots/${r.id}`} target="_blank" rel="noreferrer">See the page</a>}
             {r.status !== 'running' && r.status !== 'applied' && <button className="btn-text" onClick={() => act('remove', [r.id])}>Remove</button>}

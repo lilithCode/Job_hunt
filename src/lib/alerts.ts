@@ -32,18 +32,31 @@ export function subscribe(sub: unknown) {
   // the ten newest devices are plenty
   run('delete from devices where endpoint not in (select endpoint from devices order by added_at desc limit 10)')
   // only what happens from now on
-  if (!readKv<Seen>('alerts').apps) writeKv('alerts', { apps: Date.now(), jobs: Date.now() })
+  if (!readKv<Seen>('alerts').apps) writeKv('alerts', { apps: Date.now(), jobs: Date.now(), mail: Date.now() })
   return true
 }
 export const unsubscribe = (endpoint: string) => void run('delete from devices where endpoint = ?', endpoint)
 
-type Seen = { apps: number; jobs: number }
+type Seen = { apps: number; jobs: number; mail: number }
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const names = (list: { title: string; company: string }[]) => list.slice(0, 2).map((j) => `${j.title} at ${j.company}`).join(', ') + (list.length > 2 ? ` and ${list.length - 2} more` : '')
 
+const REPLIES: [string, (n: number) => string][] = [
+  ['offer', (n) => (n === 1 ? 'You got an offer' : `You got ${n} offers`)], ['interview', (n) => (n === 1 ? 'A company wants to talk to you' : `${n} companies want to talk to you`)],
+  ['todo', (n) => `${count(n, 'company needs', 'companies need')} something from you`], ['rejected', (n) => `${count(n, 'company', 'companies')} said no`],
+]
+// what companies wrote back. Old emails, found right after connecting, are not news
+const answers = (from: number, now: number): Alert[] => REPLIES.flatMap(([kind, title]) => {
+  const list = all<{ title: string; company: string }>(`select j.title, j.company from events e join applications a on a.id = e.app_id join jobs j on j.id = a.job_id
+    where e.kind = ? and e.mail_id is not null and e.added_at > ? and e.added_at <= ? and e.at > ?`, kind, from, now, now - 2 * 24 * 60 * MINUTE)
+  return list.length ? [{ title: title(list.length), body: names(list), url: '/tracking', tag: kind }] : []
+})
+
 // what this person should hear about since the last time, at most one alert of each kind
 export function news(now = Date.now()): Alert[] {
-  const seen = { apps: now, jobs: now, ...readKv<Seen>('alerts') }, out: Alert[] = []
+  const seen = { apps: now, jobs: now, mail: now, ...readKv<Seen>('alerts') }, out: Alert[] = []
+  out.push(...answers(seen.mail, now))
+  seen.mail = now
   const apps = all<{ status: string; title: string; company: string }>(
     `select a.status, j.title, j.company from applications a join jobs j on j.id = a.job_id where a.updated_at > ? and a.updated_at <= ? and a.status in ('applied','needs_answers','needs_you')`, seen.apps, now)
   // still sending, so wait and tell it all at once

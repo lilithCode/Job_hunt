@@ -48,6 +48,11 @@ create table if not exists applications (
   confirmed integer not null default 0
 );
 create index if not exists applications_status on applications (status);
+create table if not exists events (
+  id integer primary key, app_id integer references applications (id) on delete cascade, kind text not null, at integer not null,
+  added_at integer not null, sender text not null default '', subject text not null default '', quote text not null default '',
+  mail_id text unique, maybe text not null default '[]'
+);
 create table if not exists answers (
   key text primary key, label text not null, type text not null, options text not null default '[]',
   answer text not null, updated_at integer not null

@@ -132,7 +132,7 @@ export default function Jobs() {
         )}
       </section>
 
-      <List data={data} tab={tab} setTab={setTab} ready={ready} yourself={yourself} unsent={unsent} off={off} setOff={setOff} status={status} load={load} />
+      <List country={country} data={data} tab={tab} setTab={setTab} ready={ready} yourself={yourself} unsent={unsent} off={off} setOff={setOff} status={status} load={load} />
     </>
   )
 }
@@ -238,9 +238,9 @@ function Freshness({ windows, value, pick }: { windows: Window[]; value: number;
   )
 }
 
-type ListProps = { data: Results; tab: Tab; setTab: (t: Tab) => void; ready: Match[]; yourself: Match[]; unsent: Match[]; off: Set<number>; setOff: (s: Set<number>) => void; status: Status | null; load: () => void }
+type ListProps = { country: string; data: Results; tab: Tab; setTab: (t: Tab) => void; ready: Match[]; yourself: Match[]; unsent: Match[]; off: Set<number>; setOff: (s: Set<number>) => void; status: Status | null; load: () => void }
 
-function List({ data, tab, setTab, ready, yourself, unsent, off, setOff, status, load }: ListProps) {
+function List({ country, data, tab, setTab, ready, yourself, unsent, off, setOff, status, load }: ListProps) {
   const [show, setShow] = useState(50)
   const end = useRef<HTMLDivElement>(null)
   const s = data.search
@@ -287,7 +287,7 @@ function List({ data, tab, setTab, ready, yourself, unsent, off, setOff, status,
         ) : (
           <ul className="surface divide-y divide-line overflow-hidden">
             {rows.slice(0, show).map((j) => (
-              <Row key={j.id} j={j} mode={tab} on={!off.has(j.id)} load={load} toggle={() => { const n = new Set(off); if (!n.delete(j.id)) n.add(j.id); setOff(n) }} />
+              <Row country={country} key={j.id} j={j} mode={tab} on={!off.has(j.id)} load={load} toggle={() => { const n = new Set(off); if (!n.delete(j.id)) n.add(j.id); setOff(n) }} />
             ))}
           </ul>
         )}
@@ -302,7 +302,7 @@ const DONE: Record<string, [string, string]> = {
   needs_answers: ['Has questions', 'bg-wait-wash text-wait'], needs_you: ['Needs you', 'bg-wait-wash text-wait'], failed: ['Failed', 'bg-bad-wash text-bad'], skipped: ['Closed', 'bg-ink/6 text-soft'],
 }
 
-function Row({ j, mode, on, toggle, load }: { j: Match; mode: Tab; on: boolean; toggle: () => void; load: () => void }) {
+function Row({ j, country, mode, on, toggle, load }: { j: Match; country: string; mode: Tab; on: boolean; toggle: () => void; load: () => void }) {
   const [text, setText] = useState<string | null>(null)
   async function open() {
     try {
@@ -331,6 +331,7 @@ function Row({ j, mode, on, toggle, load }: { j: Match; mode: Tab; on: boolean; 
               <span className="min-w-0 underline-offset-4 group-hover:underline">{j.title}</span><ChevronDown className={`mt-1 size-3.5 shrink-0 text-soft transition-transform ${text !== null ? 'rotate-180' : ''}`} aria-hidden />
             </button>
             <p className="text-[13px] text-soft"><span className="font-medium text-ink">{j.company}</span>{` · ${facts.join(' · ')}`}</p>
+            {country && j.region !== 'unclear' && <p className={`text-xs font-medium ${j.region === 'open' ? 'text-sent' : 'text-wait'}`}>{j.region === 'open' ? `Open to ${country}` : 'Listed for another country'}</p>}
           </div>
           <p className="flex flex-wrap gap-x-3 text-xs text-soft @md:col-start-1 @4xl:col-start-2 @4xl:row-start-1 @4xl:grid @4xl:gap-0.5">
             <time dateTime={new Date(j.posted_at).toISOString()} title={new Date(j.posted_at).toLocaleString()}>Posted {ago(j.posted_at, !!j.date_only)}</time>
@@ -338,7 +339,7 @@ function Row({ j, mode, on, toggle, load }: { j: Match; mode: Tab; on: boolean; 
           </p>
           <div className="flex flex-wrap items-center gap-2 text-[13px] ml-auto empty:hidden @md:col-start-2 @md:row-span-2 @md:row-start-1 @md:justify-end @4xl:col-start-3 @4xl:row-span-1">
             {mode === 'ready' && j.limited && !j.status && <span className="text-soft" title="Change the limit per company in Settings">Company limit reached</span>}
-            {mode === 'yourself' && !j.status && <button className="btn" onClick={open}>{j.outside ? 'Open' : 'Open and fill'}</button>}
+            {mode === 'yourself' && !j.status && <button className="btn" onClick={open}>{j.outside ? 'Open and fill it myself' : 'Open and fill'}</button>}
             {opened && <button className="btn" onClick={applied}>Mark as applied</button>}
             {j.status && !opened && <Link href={j.status === 'needs_answers' ? '/questions' : '/applications'} className={`pill ${DONE[j.status][1]}`}>{DONE[j.status][0]}</Link>}
           </div>

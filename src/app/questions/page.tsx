@@ -2,11 +2,11 @@
 import { CircleCheck, ChevronDown } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import type { Missing } from '@/lib/types'
-import { ago, call, plural, useApi } from '../api'
+import { ago, call, openJob, plural, useApi } from '../api'
 import { sourceLabel } from '@/lib/source-label'
 import { Empty, Heading, Loading, oops, toast } from '../ui'
 
-type Open = Missing & { jobs: number; companies: string[]; postings: { id: number; title: string; company: string; posted_at: number; date_only: number; source: string; publisher: string; url: string }[] }
+type Open = Missing & { jobs: number; companies: string[]; postings: { id: number; title: string; company: string; posted_at: number; date_only: number; source: string; publisher: string; url: string; outside: boolean }[] }
 type Saved = Omit<Missing, 'hint'> & { answer: string }
 type Data = { open: Open[]; saved: Saved[] }
 
@@ -36,6 +36,14 @@ export default function Questions() {
       await load()
     } catch (e) { oops(e) }
   }
+  // same as on the Applications page, for a job the person would rather finish by hand
+  async function open(job: Open['postings'][number]) {
+    try {
+      await openJob(job.id, job.outside)
+      toast('The job is open. After you send it, press Mark as submitted in Applications, under Needs you.')
+      await load()
+    } catch (e) { oops(e) }
+  }
   const saved = data.saved.filter((q) => `${q.label} ${q.answer}`.toLowerCase().includes(find.toLowerCase()))
 
   return (
@@ -49,10 +57,11 @@ export default function Questions() {
               <Ask q={q} value={draft[q.key] ?? ''} set={(v) => set(q.key, v)} />
               <p className="mt-4 text-xs text-soft">{q.jobs === 1 ? '1 job is' : `${q.jobs} jobs are`} waiting for this answer.</p>
               <ul className="mt-2 grid gap-2 @2xl:grid-cols-2 @4xl:grid-cols-3">
-                {q.postings.slice(0, 6).map((job) => <li key={job.id} className="min-w-0 rounded-xl bg-paper px-3 py-2.5">
+                {q.postings.slice(0, 6).map((job) => <li key={job.id} className="flex min-w-0 flex-col rounded-xl bg-paper px-3 py-2.5">
                   <a href={job.url} target="_blank" rel="noreferrer" className="text-[13px] font-medium underline-offset-4 hover:underline">{job.title}</a>
                   <p className="text-xs text-soft">{job.company}</p>
                   <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-soft"><span>Posted {ago(job.posted_at, !!job.date_only)}</span><a href={job.url} target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-4">Source: {sourceLabel(job.source, job.publisher)}</a></p>
+                  <div className="mt-auto pt-2.5"><button className="btn" onClick={() => open(job)}>{job.outside ? 'Open and fill it myself' : 'Open and fill'}</button></div>
                 </li>)}
                 {q.postings.length > 6 && <li className="self-center px-2 text-xs text-soft">And {q.postings.length - 6} more jobs</li>}
               </ul>

@@ -143,6 +143,24 @@ export type Missing = { key: string; label: string; hint: string; type: FieldTyp
 
 export type AppStatus = 'queued' | 'running' | 'applied' | 'needs_answers' | 'needs_you' | 'failed' | 'skipped'
 
+// where a sent application is now
+export type Stage = 'applied' | 'received' | 'todo' | 'interview' | 'offer' | 'rejected'
+export type Mail = { id: string; from: string; name: string; subject: string; text: string; at: number }
+
+// something that happened after applying. Without a mail_id the person set it
+export type AppEvent = {
+  id: number
+  app_id: number | null
+  kind: Stage | 'ignored'
+  at: number
+  added_at: number
+  sender: string
+  subject: string
+  quote: string
+  mail_id: string | null
+  maybe: string
+}
+
 export type Application = {
   id: number
   job_id: number

@@ -1,4 +1,5 @@
 import { all, get, getSettings, run, transaction } from './db.ts'
+import { opensOutside } from './ats.ts'
 import type { Application, Field, Job, Missing } from './types.ts'
 
 const DAY = 86_400_000
@@ -45,18 +46,18 @@ export const appliedToday = () => {
   return get<{ n: number }>(`select count(*) n from applications where applied_at >= ?`, start.getTime())!.n
 }
 
-export type WaitingJob = { id: number; title: string; company: string; posted_at: number; date_only: number; source: string; publisher: string; url: string }
+export type WaitingJob = { id: number; title: string; company: string; posted_at: number; date_only: number; source: string; publisher: string; url: string; outside: boolean }
 export type OpenQuestion = Missing & { jobs: number; companies: string[]; postings: WaitingJob[] }
 
 // every unanswered question once, the one blocking the most jobs first
 export function openQuestions(): OpenQuestion[] {
   const map = new Map<string, OpenQuestion>()
-  for (const r of all<{ missing: string } & WaitingJob>(`select a.missing, j.id, j.title, j.company, j.posted_at, j.date_only, j.source, j.publisher, j.url from applications a join jobs j on j.id = a.job_id where a.status = 'needs_answers' order by j.posted_at desc`)) {
+  for (const r of all<{ missing: string; apply_url: string } & WaitingJob>(`select a.missing, j.id, j.title, j.company, j.posted_at, j.date_only, j.source, j.publisher, j.url, j.apply_url from applications a join jobs j on j.id = a.job_id where a.status = 'needs_answers' order by j.posted_at desc`)) {
     for (const m of JSON.parse(r.missing) as Missing[]) {
       const q = map.get(m.key) || { ...m, jobs: 0, companies: [], postings: [] }
       q.jobs++
       if (!q.companies.includes(r.company)) q.companies.push(r.company)
-      q.postings.push({ id: r.id, title: r.title, company: r.company, posted_at: r.posted_at, date_only: r.date_only, source: r.source, publisher: r.publisher, url: r.url })
+      q.postings.push({ id: r.id, title: r.title, company: r.company, posted_at: r.posted_at, date_only: r.date_only, source: r.source, publisher: r.publisher, url: r.url, outside: opensOutside(r.apply_url || r.url) })
       map.set(m.key, q)
     }
   }

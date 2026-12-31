@@ -1,13 +1,13 @@
 'use client'
-import { BriefcaseBusiness, CircleHelp, Menu, Moon, PanelLeft, Send, Settings, Sun, UserRound, X, type LucideIcon } from 'lucide-react'
+import { BriefcaseBusiness, CircleHelp, Menu, Moon, PanelLeft, Radar, Send, Settings, Sun, UserRound, X, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { since, useApi } from './api'
 
-export type Status = { email: string; counts: Record<string, number>; questions: number; paused: boolean; reading: boolean; jobs: number; readAt: number }
+export type Status = { email: string; counts: Record<string, number>; questions: number; replies: number; paused: boolean; reading: boolean; jobs: number; readAt: number }
 
-const MAIN: [string, string, LucideIcon][] = [['Jobs', '/', BriefcaseBusiness], ['Applications', '/applications', Send], ['Questions', '/questions', CircleHelp]]
+const MAIN: [string, string, LucideIcon][] = [['Jobs', '/', BriefcaseBusiness], ['Applications', '/applications', Send], ['Tracking', '/tracking', Radar], ['Questions', '/questions', CircleHelp]]
 const MORE: [string, string, LucideIcon][] = [['Profile', '/profile', UserRound], ['Settings', '/settings', Settings]]
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -17,7 +17,7 @@ export function Shell({ children }: { children: ReactNode }) {
 function Frame({ children }: { children: ReactNode }) {
   const { data, error } = useApi<Status>('status', 3000)
   const menu = useRef<HTMLDialogElement>(null)
-  const waiting = (data?.questions || 0) + (data?.counts.needs_you || 0)
+  const waiting = (data?.questions || 0) + (data?.counts.needs_you || 0) + (data?.replies || 0)
 
   // turning a tablet sideways shows the sidebar, so the menu isn't needed
   useEffect(() => {
@@ -71,7 +71,7 @@ function toggleSide() {
 
 function Side({ s, close }: { s: Status | null; close?: () => void }) {
   const path = usePathname()
-  const badge: Record<string, number> = { Questions: s?.questions || 0, Applications: s?.counts.needs_you || 0 }
+  const badge: Record<string, number> = { Questions: s?.questions || 0, Applications: s?.counts.needs_you || 0, Tracking: s?.replies || 0 }
   // the phone menu always shows names, only the sidebar can close
   const hide = close ? '' : 'closed:hidden'
   const links = (list: typeof MAIN) => list.map(([name, href, Icon]) => (
