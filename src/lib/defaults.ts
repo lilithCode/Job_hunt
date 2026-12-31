@@ -28,6 +28,7 @@ export const DEFAULT_SETTINGS: Settings = {
   acceptTerms: true,
   sendCoverLetter: true,
   paused: false,
+  autoApply: false,
   rapidApiKey: '',
   offSources: [],
   search: {

@@ -1,5 +1,5 @@
 'use client'
-import { ArrowUpRight, Check, ChevronDown, MapPinCheck, MapPinOff, Plus, RefreshCw, SearchX, Send, X } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronDown, MapPinCheck, MapPinOff, Plus, RefreshCw, SearchX, Send, X, Zap } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Match } from '@/lib/search'
@@ -81,7 +81,7 @@ export default function Jobs() {
 
   return (
     <>
-      <Heading title="Jobs" about="Fresh roles, matched to your preferences." extra={<span className="pill border border-line-strong bg-sheet text-fresh-deep">{data.jobs.length.toLocaleString('en')} matches</span>}>
+      <Heading title="Jobs" about="Fresh roles, matched to your preferences." extra={<><span className="pill border border-line-strong bg-sheet text-fresh-deep">{data.jobs.length.toLocaleString('en')} {data.jobs.length === 1 ? 'match' : 'matches'}</span>{status && <Link href="/settings#auto" className={`pill ${status.auto ? 'bg-sent-wash text-sent' : 'border border-line-strong text-soft'}`}><Zap className="size-3" aria-hidden />Auto apply {status.auto ? 'on' : 'off'}</Link>}</>}>
         <button className="btn" disabled={reading} onClick={async () => { try { await call('refresh', 'POST'); toast('Looking for fresh jobs now.') } catch (e) { oops(e) } }}>
           <RefreshCw className={`size-4 ${reading ? 'animate-spin' : ''}`} aria-hidden />{reading ? 'Checking…' : 'Refresh jobs'}
         </button>

@@ -1,6 +1,7 @@
+import { turnAuto } from '@/lib/auto.ts'
 import { all, asNobody, getSettings, run, saveServerKey, saveSettings, serverKey } from '@/lib/db.ts'
 import { browserPath } from '@/lib/apply/browser.ts'
-import { ok } from '@/lib/http.ts'
+import { bad, ok } from '@/lib/http.ts'
 import { mine } from '@/lib/session.ts'
 import { FEEDS } from '@/lib/sources/feeds.ts'
 import { PACE } from '@/lib/sources/index.ts'
@@ -25,7 +26,12 @@ export const GET = mine((_, me) => {
 const between = (n: unknown, min: number, max: number, old: number) => (Number.isFinite(Number(n)) ? Math.min(max, Math.max(min, Math.round(Number(n)))) : old)
 
 export const PUT = mine(async (req, me) => {
-  const b = (await req.json()) as Partial<Settings>, s = getSettings()
+  const b = (await req.json()) as Partial<Settings>
+  if (typeof b.autoApply === 'boolean') {
+    const problem = turnAuto(b.autoApply)
+    if (problem) return bad(problem)
+  }
+  const s = getSettings()
   saveSettings({
     dailyLimit: between(b.dailyLimit, 1, me.daily_max, s.dailyLimit), perCompany: between(b.perCompany, 0, 20, s.perCompany),
     perCompanyDays: between(b.perCompanyDays, 1, 365, s.perCompanyDays), acceptTerms: b.acceptTerms ?? s.acceptTerms, sendCoverLetter: b.sendCoverLetter ?? s.sendCoverLetter,

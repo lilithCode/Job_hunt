@@ -120,6 +120,8 @@ export type Settings = {
   acceptTerms: boolean
   sendCoverLetter: boolean
   paused: boolean
+  // sends new matches without asking
+  autoApply: boolean
   rapidApiKey: string
   offSources: string[]
   search: Search

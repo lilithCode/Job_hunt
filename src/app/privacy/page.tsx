@@ -3,7 +3,7 @@ import { Logo } from '../logo'
 
 const PARTS: [string, string[]][] = [
   ['What is saved', ['Your email and a scrambled version of your password. Nobody can read the password itself.', 'What you add to your profile: your details, resume, certificates and saved answers.', 'Your application history, with a picture of each form after it was sent.', 'If you turn on notifications, the address your browser gives for them.']],
-  ['Who sees it', ['The company you apply to gets your details, resume and answers. That only happens for jobs you choose.', 'Other people who use Job Hunt can\'t see any of it.', 'The person who runs this site can reach the server where it is stored. It is not sold or shared, and there are no ads or trackers.']],
+  ['Who sees it', ['The company you apply to gets your details, resume and answers. That only happens for jobs you choose, or for new matches if you turn on Apply automatically in Settings.', 'Other people who use Job Hunt can\'t see any of it.', 'The person who runs this site can reach the server where it is stored. It is not sold or shared, and there are no ads or trackers.']],
   ['How long it stays', ['Until you delete it. Settings has a Delete account button that removes your profile, files, answers and history right away.', 'Applications you already sent stay with the companies. Ask them if you want those removed.']],
   ['Good to know', ['Job Hunt fills forms for you, but you are responsible for what is sent in your name. Check your profile before you apply.', 'This is a small personal project and still new, so keep your own copy of your resume.']],
 ]

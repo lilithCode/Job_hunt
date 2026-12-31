@@ -1,7 +1,8 @@
-import { get, getProfile, run } from '@/lib/db.ts'
+import { notReady } from '@/lib/auto.ts'
+import { get, run } from '@/lib/db.ts'
 import { isOffLimits, opensOutside } from '@/lib/ats.ts'
 import { findCompanyPost } from '@/lib/apply/find.ts'
-import { resumeFile, siteName } from '@/lib/apply/worker.ts'
+import { siteName } from '@/lib/apply/worker.ts'
 import { bad, ok } from '@/lib/http.ts'
 import { enqueue, UNDO_MS } from '@/lib/queue.ts'
 import { mine } from '@/lib/session.ts'
@@ -9,9 +10,8 @@ import type { Job } from '@/lib/types.ts'
 
 export const POST = mine(async (req) => {
   const { ids, open } = (await req.json()) as { ids?: number[]; open?: number }
-  const p = getProfile()
-  if (!p.firstName || !p.lastName || !p.email) return bad('Add your name and email to your profile first.')
-  if (!resumeFile()) return bad('Add your resume to your profile first.')
+  const problem = notReady()
+  if (problem) return bad(problem)
   if (ids) return ok({ ...enqueue(ids.filter(Number.isInteger)), undoMs: UNDO_MS })
 
   // one job the person finishes in a window

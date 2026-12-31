@@ -6,7 +6,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { since, useApi } from './api'
 import { Logo, Mark } from './logo'
 
-export type Status = { email: string; counts: Record<string, number>; questions: number; replies: number; paused: boolean; reading: boolean; jobs: number; readAt: number }
+export type Status = { email: string; counts: Record<string, number>; questions: number; replies: number; paused: boolean; auto: boolean; reading: boolean; jobs: number; readAt: number }
 
 const MAIN: [string, string, LucideIcon][] = [['Jobs', '/', BriefcaseBusiness], ['Applications', '/applications', Send], ['Tracking', '/tracking', Radar], ['Questions', '/questions', CircleHelp]]
 const MORE: [string, string, LucideIcon][] = [['Profile', '/profile', UserRound], ['Settings', '/settings', Settings]]

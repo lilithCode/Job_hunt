@@ -1,5 +1,6 @@
 'use client'
 import { ChevronDown } from 'lucide-react'
+import Link from 'next/link'
 import { useState } from 'react'
 import type { Settings } from '@/lib/types'
 import { AccountSettings } from '../account'
@@ -26,10 +27,24 @@ export default function SettingsPage() {
     setData((d) => d && { ...d, settings: { ...d.settings, ...patch } })
     try { await call('settings', 'PUT', patch); toast('Saved'); await load() } catch (e) { oops(e) }
   }
+  // flips back when the profile is not ready yet
+  async function auto(on: boolean) {
+    try { await call('settings', 'PUT', { autoApply: on }); toast(on ? 'On. The next new match is sent for you.' : 'Off. Nothing is sent until you press Apply.') } catch (e) { oops(e) }
+    await load()
+  }
   return (
     <>
       <Heading title="Settings" />
       {!data.browser && <Notice>Chrome was not found, so the app can't fill forms. Install Google Chrome, then restart the app.</Notice>}
+
+      <section id="auto" className="surface mb-3 scroll-mt-20 px-4 py-2 @2xl:px-5">
+        <label className="flex min-h-13 items-center justify-between gap-4 py-2">
+          <span className="min-w-0"><h2 className="text-base font-semibold tracking-tight">Apply automatically</h2>
+            <span className="mt-0.5 block max-w-prose text-[13px] text-soft">{s.autoApply ? 'On. New jobs that match your filters are sent as soon as they are found, without asking you.' : 'Off. Turn it on to send new jobs that match your filters as soon as they are found, without asking you.'}</span></span>
+          <input type="checkbox" role="switch" checked={s.autoApply} onChange={(e) => auto(e.target.checked)} />
+        </label>
+        {s.autoApply && <div className="border-t border-line py-3 text-[13px] text-soft"><p className="max-w-prose">It uses the filters on the <Link href="/" className="underline underline-offset-4">Jobs</Link> page and the limits below. Jobs with a new question wait for you in <Link href="/questions" className="underline underline-offset-4">Questions</Link>.</p></div>}
+      </section>
 
       <PwaControls />
       <MailSettings email={data.email} />
