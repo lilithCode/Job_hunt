@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: 'Job Hunt', statusBarStyle: 'default' },
 }
 export const viewport: Viewport = {
-  themeColor: [{ media: '(prefers-color-scheme: light)', color: '#f4f1f8' }, { media: '(prefers-color-scheme: dark)', color: '#120b19' }],
+  themeColor: '#5d0703',
 }
 
 // runs before the page is drawn, so dark mode and a closed sidebar don't flash

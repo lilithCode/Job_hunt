@@ -108,9 +108,9 @@ function Part({ title, about, children, initialOpen = false }: { title: string; 
   const [open, setOpen] = useState(initialOpen)
   return (
     <section className="surface mt-2.5 overflow-hidden">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-13 w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors hover:bg-ink/3 @2xl:px-5">
-        <span><span className="block font-semibold">{title}</span>{about && <span className="block text-[13px] font-normal text-soft">{about}</span>}</span>
-        <ChevronDown className={`size-4 shrink-0 text-soft transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-13 w-full items-center justify-between gap-4 press px-4 py-3 text-left @2xl:px-5">
+        <span><span className="block font-display text-base font-semibold">{title}</span>{about && <span className="block text-[13px] font-normal text-soft">{about}</span>}</span>
+        <span className="disc"><ChevronDown aria-hidden /></span>
       </button>
       {open && <div className="grid gap-5 border-t border-line px-4 py-5 @2xl:px-5">{children}</div>}
     </section>

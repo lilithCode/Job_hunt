@@ -58,7 +58,7 @@ export default function Questions() {
               <p className="mt-4 text-xs text-soft">{q.jobs === 1 ? '1 job is' : `${q.jobs} jobs are`} waiting for this answer.</p>
               <ul className="mt-2 grid gap-2 @2xl:grid-cols-2 @4xl:grid-cols-3">
                 {q.postings.slice(0, 6).map((job) => <li key={job.id} className="flex min-w-0 flex-col rounded-xl bg-paper px-3 py-2.5">
-                  <a href={job.url} target="_blank" rel="noreferrer" className="text-[13px] font-medium underline-offset-4 hover:underline">{job.title}</a>
+                  <a href={job.url} target="_blank" rel="noreferrer" className="group text-[13px] font-medium"><span className="title">{job.title}</span></a>
                   <p className="text-xs text-soft">{job.company}</p>
                   <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-soft"><span>Posted {ago(job.posted_at, !!job.date_only)}</span><a href={job.url} target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-4">Source: {sourceLabel(job.source, job.publisher)}</a></p>
                   <div className="mt-auto pt-2.5"><button className="btn" onClick={() => open(job)}>{job.outside ? 'Open and fill it myself' : 'Open and fill'}</button></div>
@@ -73,7 +73,7 @@ export default function Questions() {
       {data.saved.length > 0 && (
         <section className="mt-6">
           <details className="surface group">
-            <summary className="flex min-h-13 items-center justify-between gap-3 px-4 font-semibold @2xl:px-5"><span className="flex items-center gap-2">Saved answers<span className="pill bg-ink/6 text-soft">{data.saved.length}</span></span><ChevronDown className="size-4 text-soft transition-transform group-open:rotate-180" aria-hidden /></summary>
+            <summary className="press flex min-h-13 items-center justify-between gap-3 rounded-[13px] px-4 font-semibold @2xl:px-5"><span className="flex items-center gap-2">Saved answers<span className="pill bg-ink/6 text-soft">{data.saved.length}</span></span><span className="disc"><ChevronDown aria-hidden /></span></summary>
             <div className="border-t border-line p-4 @2xl:p-5">
               <input className="line mb-4 max-w-sm" type="search" placeholder="Search saved answers" aria-label="Find an answer" value={find} onChange={(e) => setFind(e.target.value)} />
               <ul className="grid gap-5">{saved.map((q) => <li key={q.key} className="border-t border-line pt-5 first:border-0 first:pt-0"><Ask q={{ ...q, hint: '' }} value={draft[q.key] ?? q.answer} set={(v) => set(q.key, v)} /></li>)}</ul>
@@ -83,7 +83,7 @@ export default function Questions() {
       )}
 
       {ready.length > 0 && (
-        <div data-savebar className="sticky bottom-4 z-10 mt-6 flex items-center justify-between gap-4 rounded-2xl bg-band py-3 pr-3 pl-5 text-white shadow-[0_18px_44px_rgb(18_11_25/.3)]">
+        <div data-savebar className="sticky bottom-4 z-10 mt-6 flex items-center justify-between gap-4 cherry float rounded-[26px] py-2.5 pr-2.5 pl-5">
           <span className="text-[13px] font-medium">{plural(ready.length, 'change')} not saved</span><button className="btn btn-go" onClick={save}>Save answers</button>
         </div>
       )}

@@ -58,7 +58,7 @@ export default function SettingsPage() {
       </section>}
 
       <details className="surface group mt-3">
-        <summary className="flex min-h-13 items-center justify-between gap-3 px-4 font-semibold @2xl:px-5"><span className="flex items-center gap-2">Job sources<span className="pill bg-ink/6 text-soft">{data.sources.length}</span></span><ChevronDown className="size-4 text-soft transition-transform group-open:rotate-180" aria-hidden /></summary>
+        <summary className="press flex min-h-13 rounded-[13px] items-center justify-between gap-3 px-4 font-semibold @2xl:px-5"><span className="flex items-center gap-2">Job sources<span className="pill bg-ink/6 text-soft">{data.sources.length}</span></span><span className="disc"><ChevronDown aria-hidden /></span></summary>
         <p className="border-t border-line px-4 pt-4 text-[13px] text-soft @2xl:px-5">Turn off a source to hide its jobs from your list.</p>
         <ul className="divide-y divide-line px-4 pb-1 @2xl:px-5">{data.sources.map((x) => {
           const on = !s.offSources.includes(x.id), needsKey = x.id === 'jsearch' && !data.hasKey

@@ -1,4 +1,4 @@
-const CACHE = 'job-hunt-shell-v1'
+const CACHE = 'job-hunt-shell-v2'
 const OFFLINE = '/offline.html'
 
 self.addEventListener('install', (event) => {
@@ -23,7 +23,7 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   let alert = {}
   try { alert = event.data.json() } catch { /* shown without details */ }
-  event.waitUntil(self.registration.showNotification(alert.title || 'Job Hunt', { body: alert.body || '', icon: '/icon.svg', badge: '/icon.svg', tag: alert.tag, renotify: !!alert.tag, data: { url: alert.url || '/' } }))
+  event.waitUntil(self.registration.showNotification(alert.title || 'Job Hunt', { body: alert.body || '', icon: '/icon-192.png', badge: '/badge.png', tag: alert.tag, renotify: !!alert.tag, data: { url: alert.url || '/' } }))
 })
 
 self.addEventListener('notificationclick', (event) => {

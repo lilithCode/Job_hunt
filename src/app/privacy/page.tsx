@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Logo } from '../logo'
 
 const PARTS: [string, string[]][] = [
   ['What is saved', ['Your email and a scrambled version of your password. Nobody can read the password itself.', 'What you add to your profile: your details, resume, certificates and saved answers.', 'Your application history, with a picture of each form after it was sent.', 'If you turn on notifications, the address your browser gives for them.']],
@@ -11,8 +12,8 @@ export const metadata = { title: 'Privacy, Job Hunt' }
 export default function Privacy() {
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-10">
-      <Link href="/" className="mb-6 flex items-center gap-2.5 font-display text-xl font-bold"><img src="/icon.svg" alt="" className="size-9" />Job Hunt</Link>
-      <h1 className="text-[1.75rem] leading-8 font-bold tracking-[-0.01em]">Privacy</h1>
+      <Link href="/" className="mb-8 inline-block text-fresh-deep"><Logo /></Link>
+      <h1 className="text-[2.125rem] leading-10 font-bold tracking-[-0.015em]">Privacy</h1>
       <p className="mt-1.5 text-soft">What Job Hunt keeps about you, in plain words.</p>
       {PARTS.map(([title, lines]) => (
         <section key={title} className="surface mt-3 p-4 sm:p-5">

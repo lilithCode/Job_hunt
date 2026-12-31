@@ -1,5 +1,5 @@
 'use client'
-import { ArrowUpRight, Check, ChevronDown, Plus, RefreshCw, SearchX, X } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronDown, MapPinCheck, MapPinOff, Plus, RefreshCw, SearchX, Send, X } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Match } from '@/lib/search'
@@ -81,7 +81,7 @@ export default function Jobs() {
 
   return (
     <>
-      <Heading title="Jobs" about="Fresh roles, matched to your preferences." extra={<span className="pill bg-fresh-wash text-fresh-deep">{data.jobs.length.toLocaleString('en')} matches</span>}>
+      <Heading title="Jobs" about="Fresh roles, matched to your preferences." extra={<span className="pill border border-line-strong bg-sheet text-fresh-deep">{data.jobs.length.toLocaleString('en')} matches</span>}>
         <button className="btn" disabled={reading} onClick={async () => { try { await call('refresh', 'POST'); toast('Looking for fresh jobs now.') } catch (e) { oops(e) } }}>
           <RefreshCw className={`size-4 ${reading ? 'animate-spin' : ''}`} aria-hidden />{reading ? 'Checking…' : 'Refresh jobs'}
         </button>
@@ -126,7 +126,7 @@ export default function Jobs() {
 
       <Freshness windows={data.windows} value={s.within} pick={(within) => change({ within })} />
 
-      <section aria-label="Send applications" aria-live="polite" className={`mt-4 rounded-2xl bg-band px-4 py-3.5 text-white @2xl:px-5 ${sending || chosen.length ? 'z-20 shadow-[0_0_0_8px_var(--color-paper)] [@media(min-height:560px)]:sticky [@media(min-height:560px)]:top-16' : ''}`}>
+      <section aria-label="Send applications" aria-live="polite" className={`mt-4 cherry rounded-[14px] px-4 py-4 @2xl:px-6 ${sending || chosen.length ? 'z-20 shadow-[0_0_0_8px_var(--color-paper)] [@media(min-height:560px)]:sticky [@media(min-height:560px)]:top-16' : ''}`}>
         {sending ? <Sending r={sending} undo={undo} /> : (
           <SendBar s={s} windows={data.windows} unsent={unsent.length} chosen={chosen.length} busy={busy} apply={apply} pick={(within) => change({ within })} />
         )}
@@ -139,12 +139,12 @@ export default function Jobs() {
 
 function Filter({ label, on, press, children }: { label: string; on: boolean; press: () => void; children: ReactNode }) {
   return (
-    <button className={`flex min-h-12 min-w-0 items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-ink/4 @2xl:py-3 ${on ? 'bg-ink/4' : ''}`} aria-expanded={on} onClick={press}>
+    <button className={`flex min-h-12 min-w-0 items-center gap-3 press px-4 py-2.5 text-left @2xl:px-5 @2xl:py-3.5 ${on ? 'bg-fresh/5' : ''}`} aria-expanded={on} onClick={press}>
       <span className="flex min-w-0 grow items-baseline justify-between gap-4 @2xl:grid @2xl:justify-start @2xl:gap-0.5">
         <span className="shrink-0 text-xs text-soft">{label}</span>
         <span className="min-w-0 text-right text-[13px] font-semibold @2xl:text-left">{children}</span>
       </span>
-      <ChevronDown className={`size-4 shrink-0 text-soft transition-transform ${on ? 'rotate-180' : ''}`} aria-hidden />
+      <span className="disc"><ChevronDown aria-hidden /></span>
     </button>
   )
 }
@@ -156,7 +156,7 @@ function SendBar({ s, windows, unsent, chosen, busy, apply, pick }: { s: Search;
   if (chosen) {
     title = `${plural(chosen, 'job')} ready to apply`
     text = 'Your profile and resume will be used. You can undo right after starting.'
-    action = <button className="btn btn-go" disabled={busy} onClick={apply}>Apply to {plural(chosen, 'job')}</button>
+    action = <button className="btn btn-go" disabled={busy} onClick={apply}>Apply to {plural(chosen, 'job')}<span className="disc"><Send className="fly" aria-hidden /></span></button>
   } else if (unsent) {
     title = 'No jobs ticked'
     text = 'Tick the jobs you want to send in the list below.'
@@ -166,10 +166,10 @@ function SendBar({ s, windows, unsent, chosen, busy, apply, pick }: { s: Search;
     if (wider) action = <button className="btn btn-band" onClick={() => pick(wider.within)}>Show {WINDOW[wider.within]}</button>
   }
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 @md:gap-y-0">
-      <p className="text-base leading-snug font-semibold tracking-tight">{title}</p>
-      <div className="@md:row-span-2">{action}</div>
-      <p className="col-span-2 text-xs text-white/70 @md:col-span-1 @md:text-[13px]">{text}</p>
+    <div className="grid items-center gap-x-4 @md:grid-cols-[minmax(0,1fr)_auto]">
+      <p className="font-display text-lg leading-snug font-semibold @2xl:text-xl">{title}</p>
+      <div className="order-last mt-3 grid empty:hidden @md:order-none @md:row-span-2 @md:mt-0">{action}</div>
+      <p className="text-[13px] text-band-ink/80">{text}</p>
     </div>
   )
 }
@@ -182,12 +182,12 @@ function Sending({ r, undo }: { r: Queued; undo: () => void }) {
     r.companyLimit && `${plural(r.companyLimit, 'job')} left out because of your limit per company.`,
     r.already && `${plural(r.already, 'job')} already sent before.`,
   ].filter(Boolean).join(' ')
-  if (!r.added) return <div><p className="font-semibold">Nothing was added to the application queue.</p><p className="text-[13px] text-white/70">{extra || 'These jobs may already be submitted or need you to apply on the company site.'}</p><Link href="/applications" className="mt-2 inline-block text-[13px] underline underline-offset-4">Review application status</Link></div>
+  if (!r.added) return <div><p className="font-display text-lg font-semibold">Nothing was added to the application queue.</p><p className="text-[13px] text-band-ink/80">{extra || 'These jobs may already be submitted or need you to apply on the company site.'}</p><Link href="/applications" className="mt-2 inline-block text-[13px] underline underline-offset-4">Review application status</Link></div>
   return (
     <div className="flex flex-col gap-3 @xl:flex-row @xl:items-center @xl:justify-between @xl:gap-6">
       <div>
-        <p className="text-base font-semibold tracking-tight tabular-nums">{left ? `Applying to ${plural(r.added, 'job')} in ${left} seconds.` : `Applying to ${plural(r.added, 'job')} now.`}</p>
-        <p className="text-[13px] text-white/70">{extra || 'Each one is marked as applied only when the site confirms it.'}</p>
+        <p className="font-display text-lg font-semibold tabular-nums @2xl:text-xl">{left ? `Applying to ${plural(r.added, 'job')} in ${left} seconds.` : `Applying to ${plural(r.added, 'job')} now.`}</p>
+        <p className="text-[13px] text-band-ink/80">{extra || 'Each one is marked as applied only when the site confirms it.'}</p>
       </div>
       <div className="flex shrink-0 gap-2">
         {left > 0 && <button className="btn btn-go grow" onClick={undo}>Undo</button>}
@@ -267,7 +267,7 @@ function List({ country, data, tab, setTab, ready, yourself, unsent, off, setOff
         <Strip className="tabs" role="tablist" aria-label="Job application options">
           {tabs.map(([id, label, n]) => <button key={id} role="tab" className="tab" aria-selected={tab === id} onClick={() => { setTab(id); setShow(50) }}>{label}<span className="n">{n.toLocaleString('en')}</span></button>)}
         </Strip>
-        {tab === 'ready' && unsent.length > 0 && <button className="btn-text -mr-2.5 sm:mr-0" onClick={() => setOff(all ? new Set(unsent.map((j) => j.id)) : new Set())}>{all ? 'Untick all' : 'Tick all'}</button>}
+        {tab === 'ready' && unsent.length > 0 && <button className="btn-text -mr-2.5 -ml-3 sm:mx-0" onClick={() => setOff(all ? new Set(unsent.map((j) => j.id)) : new Set())}>{all ? 'Untick all' : 'Tick all'}</button>}
       </div>
 
       {tab === 'yourself' && (
@@ -318,7 +318,7 @@ function Row({ j, country, mode, on, toggle, load }: { j: Match; country: string
   const opened = mode === 'yourself' && j.status === 'needs_you'
   return (
     <li>
-      <div className="flex gap-2 px-4 py-3 transition-colors hover:bg-ink/3 @2xl:px-5">
+      <div className="row flex gap-2 px-4 py-3.5 @2xl:px-5">
         {mode === 'ready' && (
           <span className="-my-2.5 -ml-3 grid size-11 shrink-0 place-items-center @md:-my-1">
             {!j.status && !j.limited ? <label className="grid size-full place-items-center"><input type="checkbox" checked={on} onChange={toggle} aria-label={`Apply to ${j.title} at ${j.company}`} /></label> : j.status === 'applied' && <Check className="size-4 text-sent" aria-hidden />}
@@ -326,12 +326,12 @@ function Row({ j, country, mode, on, toggle, load }: { j: Match; country: string
         )}
         <div className="flex min-w-0 grow flex-wrap items-center gap-x-3 gap-y-1.5 @md:grid @md:grid-cols-[minmax(0,1fr)_auto] @md:gap-x-5 @4xl:grid-cols-[minmax(0,1fr)_11rem_9.5rem]">
           <div className="min-w-0 basis-full">
-            <button className="group inline-flex max-w-full items-start gap-1 text-left font-semibold" aria-expanded={text !== null}
+            <button className="group inline-flex max-w-full items-start gap-1 text-left text-[15px] leading-snug font-semibold" aria-expanded={text !== null}
               onClick={async () => setText(text !== null ? null : (await call<{ description: string }>(`jobs/${j.id}`).catch(() => ({ description: '' }))).description || 'No description was given. Open the job to read it.')}>
-              <span className="min-w-0 underline-offset-4 group-hover:underline">{j.title}</span><ChevronDown className={`mt-1 size-3.5 shrink-0 text-soft transition-transform ${text !== null ? 'rotate-180' : ''}`} aria-hidden />
+              <span className="min-w-0"><span className="title">{j.title}</span></span><ChevronDown className={`mt-1 size-3.5 shrink-0 text-soft transition-transform ${text !== null ? 'rotate-180' : ''}`} aria-hidden />
             </button>
-            <p className="text-[13px] text-soft"><span className="font-medium text-ink">{j.company}</span>{` · ${facts.join(' · ')}`}</p>
-            {country && j.region !== 'unclear' && <p className={`text-xs font-medium ${j.region === 'open' ? 'text-sent' : 'text-wait'}`}>{j.region === 'open' ? `Open to ${country}` : 'Listed for another country'}</p>}
+            <p className="mt-0.5 flex flex-wrap gap-x-3.5 text-[13px] text-soft"><span className="font-medium text-ink">{j.company}</span>{facts.map((f) => <span key={f as string}>{f}</span>)}</p>
+            {country && j.region !== 'unclear' && <p className={`mt-1 flex items-center gap-1.5 text-xs font-medium ${j.region === 'open' ? 'text-sent' : 'text-wait'}`}>{j.region === 'open' ? <><MapPinCheck className="size-3.5" aria-hidden />Open to {country}</> : <><MapPinOff className="size-3.5" aria-hidden />Listed for another country</>}</p>}
           </div>
           <p className="flex flex-wrap gap-x-3 text-xs text-soft @md:col-start-1 @4xl:col-start-2 @4xl:row-start-1 @4xl:grid @4xl:gap-0.5">
             <time dateTime={new Date(j.posted_at).toISOString()} title={new Date(j.posted_at).toLocaleString()}>Posted {ago(j.posted_at, !!j.date_only)}</time>

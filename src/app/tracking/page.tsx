@@ -41,8 +41,8 @@ export default function Tracking() {
       </Heading>
 
       {mail.allowed && !mail.connected && (
-        <section className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl bg-band p-4 text-white @2xl:px-5">
-          <div className="min-w-0"><p className="font-display text-lg leading-6 font-semibold">Let your email update this page</p><p className="mt-0.5 text-[13px] text-white/75">Rejections, interviews and receipts are found in your inbox and added here.</p></div>
+        <section className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 cherry rounded-[14px] p-4 @2xl:px-6">
+          <div className="min-w-0"><p className="font-display text-lg leading-6 font-semibold">Let your email update this page</p><p className="mt-0.5 text-[13px] text-band-ink/80">Rejections, interviews and receipts are found in your inbox and added here.</p></div>
           <Link href="/settings#email" className="btn btn-go"><Mail className="size-4" aria-hidden />Connect Gmail</Link>
         </section>
       )}
@@ -84,10 +84,10 @@ function Item({ r, send }: { r: Tracked; send: (body: object, done: string) => v
   const [label, look] = NAME[r.stage], done = DONE[r.stage], mails = r.events.filter((e) => e.mail_id), last = mails.at(-1)
   const waiting = r.stage === 'applied' || r.stage === 'received', quiet = waiting && Date.now() - r.news_at > QUIET
   return (
-    <li className="grid gap-x-6 gap-y-3 px-4 py-4 @2xl:px-5 @3xl:grid-cols-[minmax(0,1fr)_17rem]">
+    <li className="row grid gap-x-6 gap-y-3 px-4 py-4 @2xl:px-5 @3xl:grid-cols-[minmax(0,1fr)_17rem]">
       <div className="min-w-0">
         <div className="flex items-start justify-between gap-3">
-          <a href={r.url} target="_blank" rel="noreferrer" className="min-w-0 font-semibold underline-offset-4 hover:underline">{r.title}</a>
+          <a href={r.url} target="_blank" rel="noreferrer" className="group min-w-0 text-[15px] leading-snug font-semibold"><span className="title">{r.title}</span></a>
           <span className={`pill shrink-0 @3xl:hidden ${look}`}>{label}</span>
         </div>
         <p className="text-[13px] text-soft"><span className="font-medium text-ink">{r.company}</span>{r.location && `, ${shortPlace(r.location)}`}</p>

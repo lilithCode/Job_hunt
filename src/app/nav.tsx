@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { since, useApi } from './api'
+import { Logo, Mark } from './logo'
 
 export type Status = { email: string; counts: Record<string, number>; questions: number; replies: number; paused: boolean; reading: boolean; jobs: number; readAt: number }
 
@@ -28,21 +29,21 @@ function Frame({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-dvh">
-      <aside className="side sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-line md:flex closed:w-15"><Side s={data} /></aside>
-      <dialog ref={menu} aria-label="Menu" className="drawer md:hidden" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close() }}>
-        <div className="flex h-full flex-col"><Side s={data} close={() => menu.current?.close()} /></div>
+      <aside className="side cherry sticky top-0 hidden h-dvh w-60 shrink-0 flex-col md:flex closed:w-16"><Side s={data} /></aside>
+      <dialog ref={menu} aria-label="Menu" className="drawer cherry md:hidden" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close() }}>
+        <div className="side flex h-full flex-col"><Side s={data} close={() => menu.current?.close()} /></div>
       </dialog>
 
       <div className="min-w-0 grow">
-        <header className="sticky top-0 z-30 bg-paper/90 backdrop-blur-xl">
+        <header className="topbar sticky top-0 z-30">
           {error && <p role="alert" className="bg-bad-wash px-4 py-2 text-center text-bad">{error}</p>}
           <div className="flex h-14 items-center gap-1.5 px-4 sm:px-6 lg:px-8">
             <button className="btn-icon relative -ml-2.5 md:hidden" aria-label="Open menu" onClick={() => menu.current?.showModal()}>
               <Menu className="size-5" aria-hidden />
-              {waiting > 0 && <span className="absolute top-2.5 right-2.5 size-2 rounded-full bg-fresh ring-2 ring-paper"><span className="sr-only">{waiting} waiting for you</span></span>}
+              {waiting > 0 && <span className="absolute top-2.5 right-2.5 size-2 rounded-full bg-cream ring-2 ring-band"><span className="sr-only">{waiting} waiting for you</span></span>}
             </button>
             <button className="btn-icon -ml-2 hidden md:grid" aria-label="Show or hide the sidebar" onClick={toggleSide}><PanelLeft className="size-4" aria-hidden /></button>
-            <Link href="/" className="font-display text-lg font-bold md:hidden">Job Hunt</Link>
+            <Link href="/" className="md:hidden"><Logo className="text-lg! [&_svg]:size-7" /></Link>
             <div className="ml-auto flex min-w-0 items-center gap-1.5">
               <div className="min-w-0 md:hidden"><Working s={data} /></div>
               <button className="btn-icon -mr-2.5 md:-mr-2" aria-label="Switch between light and dark" onClick={toggleTheme}>
@@ -78,25 +79,26 @@ function Side({ s, close }: { s: Status | null; close?: () => void }) {
     <Link key={href} href={href} onClick={close} title={name} aria-current={path === href ? 'page' : undefined} className={`side-link ${close ? '' : 'closed:justify-center closed:px-0'}`}>
       <Icon className="size-[18px] shrink-0 md:size-4" aria-hidden />
       <span className={close ? '' : 'closed:sr-only'}>{name}</span>
-      {badge[name] > 0 && <span className={`ml-auto min-w-5 rounded-full bg-fresh-wash px-1.5 text-center text-[11px] leading-5 font-bold text-fresh-deep ${close ? '' : 'closed:absolute closed:top-0 closed:right-0 closed:min-w-4 closed:px-1 closed:leading-4'}`}>{badge[name]}<span className="sr-only"> waiting for you</span></span>}
+      {badge[name] > 0 && <span className={`ml-auto min-w-5 rounded-full bg-cream px-1.5 text-center text-[11px] leading-5 font-bold text-band in-aria-[current=page]:bg-band in-aria-[current=page]:text-cream ${close ? '' : 'closed:absolute closed:top-0 closed:right-0 closed:min-w-4 closed:px-1 closed:leading-4'}`}>{badge[name]}<span className="sr-only"> waiting for you</span></span>}
     </Link>
   ))
   return (
     <>
-      <div className={`flex h-14 shrink-0 items-center gap-2.5 px-4 ${close ? '' : 'closed:justify-center closed:px-0'}`}>
-        <Link href="/" onClick={close} className="flex items-center gap-2.5 font-display text-lg font-bold">
-          <img src="/icon.svg" alt="" className="size-7" /><span className={close ? '' : 'closed:sr-only'}>Job Hunt</span>
+      <div className={`flex h-16 shrink-0 items-center gap-2.5 px-5 ${close ? '' : 'closed:justify-center closed:px-0'}`}>
+        <Link href="/" onClick={close} className="flex items-center gap-2.5 font-display text-xl font-bold tracking-[-0.01em]">
+          <Mark className="size-8 shrink-0" /><span className={close ? '' : 'closed:sr-only'}>Job Hunt</span>
         </Link>
         {close && <button className="btn-icon -mr-2 ml-auto" onClick={close} aria-label="Close menu"><X className="size-5" aria-hidden /></button>}
       </div>
-      <nav aria-label="Pages" className="grid grow content-start gap-0.5 overflow-y-auto px-2.5 py-2">
+      <nav aria-label="Pages" className="grid grow content-start gap-0.5 overflow-y-auto py-3 pl-2.5">
+        <span className="side-mark" aria-hidden />
         {links(MAIN)}
-        <hr className="mx-2 my-2 border-line" />
+        <hr className="mr-5 ml-3 my-3 border-cream/20" />
         {links(MORE)}
       </nav>
       {s && (
-        <div className={`m-2.5 rounded-xl border border-line bg-sheet p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-soft ${hide}`}>
-          <Working s={s} close={close} rest={<span className="font-semibold text-ink">{s.readAt ? `Checked ${since(s.readAt)}` : 'Not checked yet'}</span>} />
+        <div className={`m-2.5 rounded-xl border border-cream/20 bg-cream/8 p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-cream/80 ${hide}`}>
+          <Working s={s} close={close} rest={<span className="font-semibold text-cream">{s.readAt ? `Checked ${since(s.readAt)}` : 'Not checked yet'}</span>} />
           <p className="mt-1">{s.jobs.toLocaleString('en')} open jobs saved</p>
           <p className="mt-1 truncate" title={s.email}>{s.email}</p>
         </div>

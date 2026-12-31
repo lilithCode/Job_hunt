@@ -81,9 +81,9 @@ function Item({ r, act, load }: { r: Row; act: (a: string, ids?: number[]) => vo
   const mine = ['needs_you', 'needs_answers', 'failed'].includes(r.status)
   const recheck = r.status === 'needs_you' && !r.ats
   return (
-    <li className="grid gap-x-6 gap-y-2 px-4 py-3.5 @md:grid-cols-[minmax(0,1fr)_auto] @2xl:px-5">
+    <li className="row grid gap-x-6 gap-y-2 px-4 py-3.5 @md:grid-cols-[minmax(0,1fr)_auto] @2xl:px-5">
       <div className="min-w-0">
-        <a href={r.url} target="_blank" rel="noreferrer" className="font-semibold underline-offset-4 hover:underline">{r.title}</a>
+        <a href={r.url} target="_blank" rel="noreferrer" className="group text-[15px] leading-snug font-semibold"><span className="title">{r.title}</span></a>
         <p className="text-[13px] text-soft"><span className="font-medium text-ink">{r.company}</span>{r.location && `, ${shortPlace(r.location)}`}</p>
         <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-soft">
           <span>Posted {ago(r.posted_at, !!r.date_only)}</span>

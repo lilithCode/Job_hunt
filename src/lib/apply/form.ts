@@ -236,6 +236,6 @@ export async function highlight(frame: Frame, missing: Missing[], company: strin
   const fields = (await ask<Scanned[] | null>(frame, 'scan')) || []
   const keys = new Set(missing.map((m) => m.label))
   for (const f of fields.filter((x) => keys.has(cleanLabel(x.label, company)))) {
-    await at(frame, f.id).evaluate((n) => { const b = (n.closest('fieldset,[data-field-path],.field-wrapper,.application-question') || n) as HTMLElement; b.style.outline = '2px solid #d6246e'; b.style.outlineOffset = '4px' }).catch(() => {})
+    await at(frame, f.id).evaluate((n) => { const b = (n.closest('fieldset,[data-field-path],.field-wrapper,.application-question') || n) as HTMLElement; b.style.outline = '2px solid #a81e0e'; b.style.outlineOffset = '4px' }).catch(() => {})
   }
 }
